@@ -16,7 +16,7 @@ struct stream {
     clock_fit fit;
     void measure() {
         UINT64 pos, stamp;
-        if (frequency && clock->GetPosition(&pos, &stamp) == S_OK && pos)
+        if (frequency && clock->GetPosition(&pos, &stamp) == S_OK && pos && stamp)
             fit.add(stamp * .0001, pos * 1000. / frequency);
     }
     unsigned rate() const { return fmt.w->nSamplesPerSec; }
@@ -121,7 +121,7 @@ struct audio_stats {
             f, "samples=%llu rms=%.7f under=%d over=%d discontinuity=%d empty_render=%d correction=%.2fppm\n",
             (unsigned long long)samples, samples ? sqrt(energy / samples) : 0, under, over, gap, late,
             correction);
-        fprintf(f, "audio_clock_ppm=%.2f/%.2f\n", in_ppm, out_ppm);
+        fprintf(f, "capture_fit/render_clock_ppm=%.2f/%.2f\n", in_ppm, out_ppm);
         fprintf(f, "deferred=%d backoff_ms=%.2f\n", deferred, backoff);
         stamps.print(f);
         interval.print(f, "wake");
@@ -233,7 +233,12 @@ class audio_engine {
                 check(hr);
                 last_packet = now();
                 packet_size = n;
+                auto breaks = stats.stamps.breaks;
                 stats.stamps.push(stats.samples, position, stamp, last_packet, flags);
+                if (breaks != stats.stamps.breaks)
+                    in.fit = {};
+                if (stamp && !(flags & AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR))
+                    in.fit.add(stamp * .0001, in.ms(position));
                 if (active && (flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY))
                     ++stats.gap;
                 frame peaks{};
@@ -370,7 +375,6 @@ class audio_engine {
                 }
             }
             if (t >= next_clock) {
-                in.measure();
                 out.measure();
                 next_clock = t + 250;
                 stats.in_ppm = in.fit.ppm;
