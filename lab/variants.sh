@@ -6,7 +6,7 @@ for variant in stable candidate; do
   if [ "$variant" = stable ]; then ref=v0.3.0; else ref=HEAD; fi
   root=build-lab/variants/$variant
   mkdir -p "$root"
-  git archive "$ref" src CMakeLists.txt tools | tar -xf - -C "$root"
+  git archive "$ref" src CMakeLists.txt tools tests | tar -xf - -C "$root"
   cmake -S "$root" -B "$root/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=tools/windows.cmake
   cmake --build "$root/build"
   cp "$root/build/PianoBridge.exe" "build-lab/$variant.exe"
