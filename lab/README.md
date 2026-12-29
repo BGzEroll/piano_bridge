@@ -26,7 +26,7 @@ bash lab/quality.sh
 
 `variants.sh` 分别从 v0.3.0 和当前提交导出程序源代码，在独立目录交叉构建 `build-lab/stable.exe` 与 `build-lab/candidate.exe`，均可单独重命名为 PianoBridge.exe。正式候选不编译 lab 目录的插桩。两个版本分目录放置，各自使用同目录 config.ini，GUI 受单实例限制，比较时先从托盘退出另一版，CLI 互不影响。
 
-每个实机任务有一份 `data/<run>.tgz`。解压后查看 run.json 获取启动时间、Windows build、参数、运行条件、提交和构建文件 SHA-256。索引中提交为短哈希，完整值在归档中。阶段性源码以运行时提交为准，重新构建旧轮次时在另一 Linux 工作树检出该提交，并使用该提交的构建脚本。历史部署名 study、phased 为 bridge，fin、guard、recover 为 auto。stable 始终用标签源码。先校验二进制，编译器与链接器版本差异会影响哈希。部分旧测试目标的控制台格式标签沿用 Shared，ex 和 u 系列以命令行、exclusive_hr、缓冲大小及实际格式判定。早期只保留原程序可输出的汇总；从 mx 起仪器版保留事件。
+已归档 141 个实机任务，逐次测量不含波形。每个实机任务有一份 `data/<run>.tgz`。解压后查看 run.json 获取启动时间、Windows build、参数、运行条件、提交和构建文件 SHA-256。索引中提交为短哈希，完整值在归档中。阶段性源码以运行时提交为准，重新构建旧轮次时在另一 Linux 工作树检出该提交，并使用该提交的构建脚本。历史部署名 study、phased 为 bridge，fin、guard、recover 为 auto。stable 始终用标签源码。先校验二进制，编译器与链接器版本差异会影响哈希。部分旧测试目标的控制台格式标签沿用 Shared，ex 和 u 系列以命令行、exclusive_hr、缓冲大小及实际格式判定。早期只保留原程序可输出的汇总；从 mx 起仪器版保留事件。
 
 ## 部署与边界
 
@@ -50,7 +50,7 @@ bash lab/quality.sh
 ## 数据口径
 
 - in.csv 保存程序取包时刻、QPC 时间戳、设备位置、累计索引、帧数、驱动标记与逻辑处理器。wake.csv 的 1/2/3 表示输出、输入、信号源，11/12/13 表示等输入期间的截止计时器、输入和信号源。out.csv 包含每块的唤醒、最后到包、取播放缓冲前、提交后、设备时钟、播放帧索引、实际水位、速率修正和累计错误。prediction.csv 保存参考时刻、截止时间、压力估计和下一次预测。meta.txt 为起始 QPC 毫秒、输入和输出速率、两端周期、工作线程 CPU 毫秒、工作集及峰值 KiB。
-- emit.csv、source.csv、sink.csv 与对应 packets 文件只记录编码编号、事件时间、位置、归一化相关分数和标记。匹配先按 ID 分组，任一侧缺失、重复或时间戳错误时不计算该对延迟。每次发码结束时最后一枚会跨越停止边界，照常保留在缺失计数里。split.csv 为采集交接时刻。worker.csv 为本进程目标线程的上下文切换累计计数、状态、等待原因和动态优先级抽样；线程未完成初始化时可能无样本。分析脚本不会把空记录当成零。
+- emit.csv、source.csv、sink.csv 与对应 packets 文件只记录编码编号、事件时间、位置、归一化相关分数和标记。匹配先按 ID 分组，任一侧缺失、重复或时间戳错误时不计算该对延迟。每次发码结束时最后一枚可能跨越停止边界，照常保留在缺失计数里。split.csv 为采集交接时刻。worker.csv 为本进程目标线程的上下文切换累计计数、状态、等待原因和动态优先级抽样；线程未完成初始化时可能无样本。分析脚本不会把空记录当成零。
 - [runs.csv](derived/runs.csv) 汇总命令和计数。CPU 是桥接工作线程 CPU 时间在一个逻辑核中的占比，不含独立检测线程和 split 的采集线程。内存为整个仪器进程，含预留的事件数据。Hz 是外层与内部等待返回次数之和。 [metrics.csv](derived/metrics.csv) 含样本数、均值、标准差、最小、最大和分位数。P99 少于 100 个样本、P99.9 少于 1,000 个样本时留空，单个尾部样本仍只有描述意义。
 - [errors.csv](derived/errors.csv) 保留异常块与相邻输入间隔，[matches.csv](derived/matches.csv) 保留配对及缺失，[trend.csv](derived/trend.csv) 每 500 个播放块分窗，[stress.csv](derived/stress.csv) 以同一 QPC 对齐压力、线程与系统计数。未剔除异常峰。软件计时的负相位值表示采用唤醒后的新包，不能解释为负物理延迟。
 - [simulation.csv](derived/simulation.csv) 模式 0、1、2、3、4 分别为基线参考、统一大窗口、激进窗口、短周期保护、小步退让。用实际 FIR 和 PI，合成场景以理想设备相位近似预测器。回放使用实测到包及唤醒时刻，重新计算水位，不声称能重演驱动、OS 或已发生的线程调度。回放中没有漂移真值，ppm_rmse=0 为占位；recovery_ms=-1 表示无已观察到的恢复。 [quality.csv](derived/quality.csv) 是 Linux 数字单频测试，ns 为每输出帧用时。

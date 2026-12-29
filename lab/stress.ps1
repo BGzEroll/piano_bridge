@@ -18,4 +18,3 @@ $samples=while($job.State -eq "Running"){
 $job|Wait-Job|Receive-Job
 $samples|Export-Csv -Path "$dir\$Id\load.csv" -NoTypeInformation
 $samples|Format-Table
-

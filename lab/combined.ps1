@@ -2,4 +2,3 @@ $job=Start-ThreadJob -ArgumentList $PWD.Path -ScriptBlock {param($root) Set-Loca
 Start-Sleep -Seconds 2
 .\run.ps1 display2 visual 'test' 'mixed UI/tray stress'
 $job|Wait-Job|Receive-Job
-

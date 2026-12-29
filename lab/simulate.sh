@@ -24,4 +24,3 @@ wait
 cat build-lab/gentle-* >> lab/derived/gentle.csv
 g++ -O3 -std=c++20 -I src lab/step.cpp -o build-lab/step
 build-lab/step > lab/derived/step.csv
-

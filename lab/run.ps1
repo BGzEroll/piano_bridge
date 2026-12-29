@@ -13,4 +13,3 @@ $info.end=Get-Date -Format o
 $info|ConvertTo-Json|Set-Content "$dir\run.json" -Encoding utf8
 Get-Content "$dir\console.txt"|Select-Object -Last 4
 "$Run exit=$($info.exit)"
-

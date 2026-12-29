@@ -61,8 +61,8 @@ struct split_capture {
         });
     }
     HRESULT GetBuffer(BYTE **p, UINT32 *n, DWORD *flags, UINT64 *pos, UINT64 *stamp) {
-        if (error)
-            return error;
+        if (auto hr = error.load(); FAILED(hr))
+            return hr;
         auto j = tail.load(std::memory_order_relaxed);
         if (j == head.load(std::memory_order_acquire))
             return AUDCLNT_S_BUFFER_EMPTY;

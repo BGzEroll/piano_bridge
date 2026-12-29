@@ -14,4 +14,3 @@ for variant in stable candidate; do
   sha256sum "build-lab/$variant.exe"
 done
 x86_64-w64-mingw32-objdump -p build-lab/candidate.exe|grep 'DLL Name'
-
