@@ -31,7 +31,7 @@ patch('stats.stamps.written += n;', '''UINT64 pos=0,qpc=0;
  trace.runtime=thread_ms();''')
 patch('const double advance = timer.h ? .55 * std::min(period, packet) : 0;',
 '''trace.in_rate=in.rate();trace.out_rate=out.rate();trace.in_period=packet;trace.out_period=period;
- const double advance=opt.advance<0?.55*std::min(period,packet):opt.advance;''')
+ double advance=opt.advance<0?.55*std::min(period,packet):opt.advance;''')
 patch('period * .72','period * opt.deadline')
 patch('constexpr double reserve = 1.5;', 'double reserve=opt.reserve;')
 patch('if (ring.under != stats.under || (waiting > period * .59 && t - last_pressure > 1000))','if (opt.adapt && (ring.under != stats.under || (waiting > period * .59 && t - last_pressure > 1000)))')
@@ -53,7 +53,7 @@ patch("in.open(cfg.in.id, cfg.in.playback);",'''if(!cfg.in.playback&&opt.exclusi
 if(!in.client)in.open(cfg.in.id,cfg.in.playback);''')
 patch("double last_pressure = 0;",'''double last_pressure=0;
  double predicted=0;
- double pressure=0;''')
+ double pressure=0;bool selected_phase=false;''')
 patch('double offset = advance - stats.backoff;', '''double offset=advance-stats.backoff;
  double ref=t;
  if(opt.policy&&predicted>0){
@@ -71,6 +71,17 @@ patch('double offset = advance - stats.backoff;', '''double offset=advance-stats
  }
  }
  if(opt.policy==4)ref=t;
+ // Experimental equal-period fast path: lock the playout target to a
+ // single phase observation. No repeated sample skipping or reopening.
+ if(opt.policy>=6&&!selected_phase&&last_packet&&fabs(period-packet)<.01){
+    double eta=packet-(ref-last_packet);
+    if(eta>0&&eta<period*(opt.policy==6?.70:.86)){
+        advance=packet+eta+reserve-(opt.policy==6?1.6:.6);
+        offset=advance;
+    }
+    selected_phase=true;
+ }
+ if(opt.policy>=6&&ring.under){advance=opt.advance;offset=std::max(0.,advance-stats.backoff);}
  ''')
 patch('t + period * opt.deadline - now()', 'limit_time - now()')
 patch('t - last_packet + offset, in.ms(in.period)','ref-last_packet+offset, in.ms(in.period)')

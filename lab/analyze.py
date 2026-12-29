@@ -19,10 +19,10 @@ def load(run):
                 stream=io.BytesIO(raw.replace(b'"',b'').replace(b'\\n',b'\n'))
                 names=stream.readline().decode().strip().split(',')
                 if stream.tell()>=len(raw):continue
-                v=np.loadtxt(stream,delimiter=',',ndmin=2)
+                v=(np.genfromtxt if name=='load.csv' else np.loadtxt)(stream,delimiter=',',ndmin=2)
                 data[name[:-4]]=NS(**dict(zip(names,v.T)))
             elif name.endswith('.txt'):
-                data[name[:-4]]=raw.decode(errors="replace")
+                data[name[:-4]]=raw.decode(errors="replace").replace('\\n','\n')
             elif name=='run.json':
                 data['info']=json.loads(raw.decode('utf-8-sig'))
     return NS(**data)
@@ -99,7 +99,7 @@ def analyze(run,d,summary,metrics,errors,windows,hits):
         metric('submit',o.release-o.before)
         metric('wake_to_release',o.release-o.wake)
         metric('next_wake_margin',o.wake[1:]-o.release[:-1])
-        metric('clock_margin',o.expected-o.release-d.op)
+        metric('clock_margin',(o.expected-o.release-d.op)[o.expected>0])
         metric('padding',o.pad*1000/d.orr)
         if hasattr(d,'prediction'):
             metric('phase_error',o.wake-d.prediction.ref)
@@ -136,6 +136,7 @@ def analyze(run,d,summary,metrics,errors,windows,hits):
                         p['clock']=st.clock[valid[j]];p['residual']=p['delta']-p['clock']
                 metric('residual',[p['residual'] for p in pairs if 'residual' in p])
         hits.extend(dict(run=run,**p) for p in matches)
+    if hasattr(d,'split'):metric('handoff',d.split.consume-d.split.acquire)
     if hasattr(d,'frames'):
         metric('gui_dt',np.diff(d.frames.time))
     if hasattr(d,'load'):
