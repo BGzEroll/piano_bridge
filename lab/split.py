@@ -7,4 +7,3 @@ patch('check(in.client->Start());','capture->start(in);check(in.client->Start())
 patch('in.client->Stop();','capture->finish();in.client->Stop();')
 s=s.replace('in.ready.h','capture->notified.h')
 Path('build-lab/instrumented.hpp').write_text(s)
-

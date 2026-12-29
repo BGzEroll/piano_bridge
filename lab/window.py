@@ -46,4 +46,3 @@ s=s.replace('case WM_TIMER:', 'case WM_TIMER:if(w==42){phase();return 0;}return 
 s=s.replace('ShowWindow(win, SW_SHOW);','ShowWindow(win, SW_SHOWNOACTIVATE);')
 s=s.replace('int item = hit(', 'return 0;int item = hit(').replace('case WM_KEYDOWN:', 'case WM_KEYDOWN:return 0;')
 (p/'studyui.hpp').write_text(s)
-

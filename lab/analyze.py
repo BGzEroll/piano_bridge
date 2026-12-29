@@ -30,7 +30,7 @@ def load(run):
 def write(name,rows):
     if not rows:return
     with open(save/(name+'.csv'),'w',newline='') as f:
-        out=csv.DictWriter(f,fieldnames=list(dict.fromkeys(k for r in rows for k in r)))
+        out=csv.DictWriter(f,lineterminator='\n',fieldnames=list(dict.fromkeys(k for r in rows for k in r)))
         out.writeheader()
         out.writerows(rows)
 def stats(values):
@@ -113,7 +113,7 @@ def analyze(run,d,summary,metrics,errors,windows,hits):
             i=np.searchsorted(c.arrival,o.before[j])
             prev=c.arrival[i-1] if i else np.nan
             after=c.arrival[i] if i<len(c.arrival) else np.nan
-            errors.append(dict(run=run,block=j,sec=round(t[j]/1000,5),since_start=c.arrival[0]-o.wake[j],to_last=c.arrival[-1]-o.wake[j],
+            errors.append(dict(run=run,block=j,sec=round(t[j]/1000,5),since_start=o.wake[j]-c.arrival[0],to_last=c.arrival[-1]-o.wake[j],
                 under=o.under[j],over=o.over[j],gap=o.gap[j],late=o.late[j],input_gap=after-prev,age=o.before[j]-prev,
                 wake_dt=o.wake[j]-o.wake[max(0,j-1)],before=o.before[j]-o.wake[j],have=o.fill[j],demand=o.n[j]*d.ir/d.orr,ok=o.ok[j]))
         for j in range(0,len(t),500):
@@ -172,4 +172,3 @@ if __name__=='__main__':
     for run in sys.argv[1:] or sorted(f.stem for f in (root/'data').glob('*.tgz')):
         analyze(run,load(run),*tables)
     for name,rows in zip(['runs','metrics','errors','trend','matches'],tables):write(name,rows)
-

@@ -1,0 +1,38 @@
+{
+  "cpu": {
+    "Name": "AMD Ryzen 7 7800X3D 8-Core Processor           ",
+    "NumberOfLogicalProcessors": 16
+  },
+  "display": {
+    "Name": "NVIDIA GeForce RTX 5060 Ti",
+    "DriverVersion": "32.0.16.2140",
+    "CurrentRefreshRate": 179,
+    "CurrentHorizontalResolution": 2560,
+    "CurrentVerticalResolution": 1440
+  },
+  "audio": [
+    {
+      "DeviceName": "NVIDIA Virtual Audio Device (Wave Extensible) (WDM)",
+      "DriverVersion": "4.92.0.0"
+    },
+    {
+      "DeviceName": "Steam Streaming Speakers",
+      "DriverVersion": "17.56.13.764"
+    },
+    {
+      "DeviceName": "Steam Streaming Microphone",
+      "DriverVersion": "8.33.15.17"
+    },
+    {
+      "DeviceName": "Realtek High Definition Audio",
+      "DriverVersion": "6.0.9998.1"
+    },
+    {
+      "DeviceName": "NVIDIA High Definition Audio",
+      "DriverVersion": "1.4.6.6"
+    }
+  ],
+  "build": "10.0.26300.0",
+  "utc": "2026-12-29T16:40:56.6527959Z",
+  "timer": 10000000
+}

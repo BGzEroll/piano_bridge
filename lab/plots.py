@@ -82,7 +82,7 @@ a.legend(ncol=2)
 b.plot(s,v(tr,tag,'queue'),c=green,label='出队水位')
 b.set(xlabel='时间（s）',ylabel='水位（ms）',title='实际水位和速率修正')
 y=b.twinx();y.plot(s,v(tr,tag,'ppm'),c=red,label='速率修正');y.set_ylabel('修正量（ppm）',color=red)
-b.legend(loc='upper left');y.legend(loc='upper right')
+b.set_ylim(bottom=0,top=max(v(tr,tag,'queue'))*1.4);y.set_ylim(top=5);b.legend(loc='upper left');y.legend(loc='upper right')
 finish(f,'trend')
 # Join pressure windows and public system counters only on QPC overlap.
 joined=[]
@@ -111,3 +111,33 @@ for tag in ['cx1','steady']:
                 if sel.any():joined.append(dict(run=tag,stress=label,metric=kind+'_'+n+'_jitter',**stats(late[sel])))
 write('stress',joined)
 
+# Stability boundaries and asymmetric-period results.
+import matplotlib.colors as colors
+f,a,b=fig(height=3.85)
+ticks=[1,2,3,5,10]
+def panel(ax,mode,label):
+    vals=np.zeros((5,5));miss=np.zeros_like(vals)
+    for item in rows('simulation'):
+        if int(item['mode'])!=mode or item['in']!='48000' or item['out']!='48000':continue
+        i=ticks.index(float(item['packet']));j=ticks.index(float(item['period']))
+        vals[i,j]+=float(item['delay'])/2
+        miss[i,j]+=int(item['under'])
+    ax.grid(False)
+    ax.imshow(vals,cmap=colors.LinearSegmentedColormap.from_list('slate',['#e0f5ed','#63c4b0','#224e76']),vmin=0,vmax=12,aspect='auto')
+    ax.set(xticks=range(5),yticks=range(5),xticklabels=ticks,yticklabels=ticks,xlabel='播放周期（ms）',ylabel='采集周期（ms）',title=label)
+    for i in range(5):
+        for j in range(5):
+            ax.text(j,i,f'{vals[i,j]:.2f}',ha='center',va='center',color='#fff' if vals[i,j]>7 else '#123447',fontsize=12)
+panel(a,0,'基线模型   /   队列相位均值（ms）')
+panel(b,4,'分周期候选模型   /   队列相位均值（ms）')
+finish(f,'periods')
+f,a,b=fig(height=3.5)
+for k,c,name in [(0,blue,'基线窗口'),(6,green,'按启动相位'),(7,red,'更小保护量')]:
+    pts=[x for x in rows('phase') if int(x['mode'])==k and float(x['drift'])==-5]
+    ix=[float(x['initial_phase']) for x in pts]
+    a.plot(ix,[float(x['initial_advance']) for x in pts],'.-',label=name,c=c)
+    b.plot(ix,[float(x['first_under']) if float(x['first_under'])>=0 else 3600 for x in pts],'.-',label=name,c=c)
+a.set(title='模拟   /   初始相位与调度提前量',xlabel='下一输入事件距播放唤醒（ms）',ylabel='初始提前量（ms）')
+b.set(title='−5 ppm   /   首次欠载时刻，顶部表示未发生',xlabel='下一输入事件距播放唤醒（ms）',ylabel='时间（s）')
+a.legend(loc='upper left',fontsize=8)
+finish(f,'boundary')

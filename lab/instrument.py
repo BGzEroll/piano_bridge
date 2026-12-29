@@ -100,4 +100,3 @@ patch('trace.runtime=thread_ms();', 'trace.runtime=thread_ms(); trace.deadlines.
 patch('double ref=t;', '''double ref=t;
  if(opt.stall&&trace.render.size()>0&&trace.render.size()%opt.stall==0)Sleep(12);''')
 Path('build-lab/instrumented.hpp').write_text(s)
-

@@ -24,4 +24,3 @@ patch('stats.stamps.written += n;', '''UINT64 pos=0,qpc=0;
  stats.stamps.written+=n;''')
 patch('double ref = t;', 'double ref=t;if(opt.stall&&trace.render.size()&&trace.render.size()%opt.stall==0)Sleep(12);')
 Path('build-lab/instrumented.hpp').write_text(s)
-

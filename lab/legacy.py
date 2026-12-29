@@ -16,7 +16,7 @@ def legacy(sig):
     return hits
 rng=np.random.default_rng(3)
 with open(save/'legacy.csv','w') as out:
-    w=csv.writer(out);w.writerow(['case','delay_ms','legacy_delta','symmetric_first_delta','symmetric_peaks'])
+    w=csv.writer(out,lineterminator='\n');w.writerow(['case','delay_ms','legacy_delta','symmetric_first_delta','symmetric_peaks'])
     for label in ['clean','echo','foreign']:
         x=np.zeros(14000);x[600:1080]=ref
         y=np.zeros_like(x);y[2180:2660]=ref
@@ -27,4 +27,3 @@ with open(save/'legacy.csv','w') as out:
         r=filter4(ref);s=scores(filter4(y),r)*480/np.dot(r,r)
         local=[k for k in range(2,len(s)-2) if s[k]>.28 and s[k]==max(s[max(0,k-60):k+61])]
         w.writerow([label,1580/48,(b[0]-a[0])/48 if a and b else '',(local[0]-600)/48 if local else '',len(local)])
-

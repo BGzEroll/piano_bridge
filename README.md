@@ -1,8 +1,10 @@
-# PianoBridge
+# PianoBridge · 音频延迟实验分支
+
+本分支基于 v0.3.0，尚未合入主线，不提供正式 Release。请先看 [中文技术报告](lab/REPORT.md)、[构建、部署与原始数据](lab/README.md)。实验引擎会对选择的录音端点尝试独占采集，可能暂时占用该端点。播放始终共享。下文的发行版下载和旧报告均指稳定版。
 
 便携式 Windows x64 音频监听与 MIDI 输入监视器。直接播放乐器 USB 录音端点的 PCM，始终共享 Windows 默认多媒体输出。无需软音源、安装程序或附加 DLL。
 
-[下载 PianoBridge.exe](https://github.com/BGzEroll/piano_bridge/releases/latest/download/PianoBridge.exe) · [实测结果与计时口径](BENCHMARKS.md)
+[下载稳定版 PianoBridge.exe](https://github.com/BGzEroll/piano_bridge/releases/latest/download/PianoBridge.exe) · [v0.3.0 实测结果与计时口径](BENCHMARKS.md)
 
 ![Windows 实机界面，X41Q 回环和 MIDI 输入已打开](screenshots/running.png)
 

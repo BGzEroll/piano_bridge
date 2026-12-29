@@ -14,4 +14,3 @@ for tag in sys.argv[1:]:
         for a,n in zip(o.wake,o.n):
             if n==480:print('r',a-t,int(n),file=out)
     subprocess.run(['build-lab/sim',str((o.wake[-1]-t)/1000),str(f),str(ir),str(int(np.median(c.n)))],check=True)
-
