@@ -15,6 +15,7 @@ for target in "$@"; do
    continue
  fi
  source=$target
+ if [ "$target" = split ];then python3 lab/split.py;source=bridge;fi
  if [ "$target" = visual ];then python3 lab/auto.py; python3 lab/window.py;fi
  if [ "$target" = auto ];then python3 lab/auto.py;source=bridge;fi
  if [ "$target" = bridge ];then python3 lab/instrument.py; fi
