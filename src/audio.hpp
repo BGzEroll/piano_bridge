@@ -304,7 +304,7 @@ class audio_engine {
         const bool short_period = period < 4;
         const double advance = timer.h ? (short_period ? .55 * std::min(period, packet) : .85 * period) : 0;
         // A driver which delivered batches in the trial needs one more input quantum.
-        const double reserve = (short_period ? 1.5 : 1.3) + (in.bursty ? packet : 0.);
+        const double reserve = (short_period ? 1.5 : 1.3) + (in.bursty ? 1.5 * packet : 0.);
         double predicted = 0, pressure = 0;
         resampler ring(in.rate(), out.rate(), reserve);
         double last_pressure = 0;
@@ -437,7 +437,8 @@ class audio_engine {
                        (!ring.playing_now() && ref - last_packet + offset > packet + reserve);
             };
             double waiting = 0, cpu_wait = 0;
-            if (offset > 0 && last_packet && t - last_packet < packet + period && need_input()) {
+            if (offset > 0 && last_packet && (ring.playing_now() || t - last_packet < packet + period) &&
+                need_input()) {
                 HANDLE pending[] = {stop.h, timer.h, in.ready.h, source.ready.h};
                 LARGE_INTEGER due;
                 due.QuadPart = -LONGLONG(std::max(.01, deadline - now()) * 10000);
