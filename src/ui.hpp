@@ -43,6 +43,7 @@ class window : canvas {
     NOTIFYICONDATAW tray{};
     ComPtr<IMMDeviceEnumerator> monitor;
     ComPtr<changes> listener;
+    ui_wake wake;
     std::unique_ptr<audio_engine> audio;
     std::unique_ptr<midi_monitor> midi;
     vector<endpoint> inputs;
@@ -85,7 +86,10 @@ class window : canvas {
                 selected_id[1] = values[L"source"];
         }
     }
-    void paint_later() { InvalidateRect(win, nullptr, FALSE); }
+    void paint_later() {
+        invalid = true;
+        InvalidateRect(win, nullptr, FALSE);
+    }
     void appearance() {
         DWORD light = 1, size = sizeof(light);
         RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
@@ -95,10 +99,77 @@ class window : canvas {
         DwmSetWindowAttribute(win, 20, &dark, sizeof dark);
         paint_later();
     }
+
+    double last_frame = 0;
+    bool repaint = false, animating = false, frame_slot = false;
     void animation() {
-        KillTimer(win, 1);
-        if (IsWindowVisible(win) && (audio || midi))
-            SetTimer(win, 1, 33, nullptr);
+        animating = true;
+        last_frame = 0;
+    }
+    void tick() {
+        const double t = now();
+        const double dt = last_frame ? t - last_frame : 0;
+        last_frame = t;
+        animating = false;
+        auto change = [&](float &current, float next) {
+            if (current != next) {
+                current = next;
+                repaint = true;
+            }
+        };
+        auto approach = [&](float &current, float target, double tau) {
+            if (current == target)
+                return;
+            float next = target + (current - target) * float(exp(-dt / tau));
+            if (fabsf(next - target) < .003f)
+                next = target;
+            else
+                animating = true;
+            change(current, next);
+        };
+        if (audio) {
+            auto &a = audio->stats;
+            bool running = a.running;
+            if (connected != running) {
+                connected = running;
+                invalid = true;
+                repaint = true;
+            }
+            for (int i = 0; i < 2; i++) {
+                float peak = a.level[i].exchange(0);
+                float v = std::clamp(1 + log10f(std::max(1e-4f, peak)) / 3, 0.f, 1.f);
+                change(levels[i], std::max(v, levels[i] - float(.0011 * dt)));
+                change(peaks[i], std::max(v, peaks[i] - float(.00042 * dt)));
+                if (peaks[i] > 0)
+                    animating = true;
+            }
+        }
+        if (midi) {
+            int maximum = midi->maximum();
+            for (int k = 21; k <= 108; k++) {
+                int v = midi->keys[k];
+                int strike = midi->strikes[k].exchange(0);
+                float &key = notes[k - 21];
+                if (strike) {
+                    change(key, .32f + .68f * std::max(v, strike) / 127.f);
+                    animating = true;
+                } else
+                    approach(key, v ? .32f + .68f * v / 127.f : 0, 25);
+            }
+            int cc = midi->pedal;
+            if (maximum != velocity || cc != pedal)
+                repaint = true;
+            velocity = maximum;
+            pedal = cc;
+            approach(strength, velocity / 127.f, velocity > strength * 127 ? 9 : 25);
+            approach(pressure, pedal / 127.f, 14);
+        }
+    }
+
+    void clear_keys() {
+        notes.fill(0);
+        velocity = pedal = 0;
+        strength = pressure = 0;
     }
     void refresh() {
         menu = -1;
@@ -128,20 +199,18 @@ class window : canvas {
         output = dest;
         if (!audio && selected[0] && !dest.empty() && dest != selected_id[0]) {
             audio = std::make_unique<audio_engine>(
-                audio_config{inputs[selected[0] - 1], dest, false, false, win});
+                audio_config{inputs[selected[0] - 1], dest, false, false, win, &wake});
         }
         if (!selected[1])
             midi.reset();
         if (!midi && selected[1]) {
             auto m = std::make_unique<midi_monitor>();
+            m->wake = &wake;
             if (!m->open(selected[1] - 1))
                 midi = std::move(m);
         }
-        if (!midi) {
-            notes.fill(0);
-            velocity = pedal = 0;
-            strength = pressure = 0;
-        }
+        if (!midi)
+            clear_keys();
         if (!audio) {
             levels[0] = levels[1] = peaks[0] = peaks[1] = 0;
         }
@@ -157,49 +226,11 @@ class window : canvas {
             selected_id[0] = index ? inputs[index - 1].id : L"";
         } else {
             midi.reset();
+            clear_keys();
             selected_id[1] = index ? names[1][index] : L"";
         }
         config(true);
         refresh();
-    }
-    void tick() {
-        bool dirty = false;
-        if (audio) {
-            auto &a = audio->stats;
-
-            bool running = a.running.load();
-            if (connected != running) {
-                connected = running;
-                dirty = true;
-            }
-            for (int i = 0; i < 2; i++) {
-                float peak = a.level[i].exchange(0);
-                float v = std::clamp(1 + log10f(std::max(1e-4f, peak)) / 3, 0.f, 1.f);
-                float d = std::max(v, levels[i] - .036f), p = std::max(v, peaks[i] - .014f);
-                if (levels[i] != d || peaks[i] != p)
-                    dirty = true;
-                levels[i] = d;
-                peaks[i] = p;
-            }
-        }
-        if (midi) {
-            auto animate = [&](float &current, float target) {
-                if (target == current)
-                    return;
-                current = fabsf(current - target) < .012f ? target : current + .42f * (target - current);
-                dirty = true;
-            };
-            for (int i = 0; i < 88; i++) {
-                int v = midi->keys[21 + i];
-                animate(notes[i], v ? .32f + .68f * v / 127.f : 0);
-            }
-            velocity = midi->velocity;
-            pedal = midi->pedal;
-            animate(strength, velocity / 127.f);
-            animate(pressure, pedal / 127.f);
-        }
-        if (dirty)
-            paint_later();
     }
     void selector(int i) {
         float y = top(i);
@@ -223,25 +254,25 @@ class window : canvas {
         line_to(318, y + 20 - 2 * k, 323, y + 20 + 3 * k, muted);
         line_to(323, y + 20 + 3 * k, 328, y + 20 - 2 * k, muted);
     }
-    void meters() {
+    void meters(bool base) {
         for (int j = 0; j < 2; j++) {
             float y = 95 + j * 24;
-            text(j ? L"R" : L"L", 382, y, 18, 12, muted, true);
+            if (base)
+                text(j ? L"R" : L"L", 382, y, 18, 12, muted, true);
             for (int k = 0; k < 53; k++) {
-                float a = k / 53.f;
+                if (!base && k / 53.f >= levels[j] && !(peaks[j] > 0 && k == int(peaks[j] * 52)))
+                    continue;
                 auto c = k >= 51 ? ColorF(0xef755b) : k >= 46 ? ColorF(0xe0b552) : accent;
-                box(404 + k * 6, y - 4, 4.5f, 8, 1,
-                    a < levels[j] || (peaks[j] > 0 && k == int(peaks[j] * 52)) ? c : track);
+                box(404 + k * 6, y - 4, 4.5f, 8, 1, base ? track : c);
             }
         }
-        for (int i = 0; i <= 5; i++)
-            text(i == 5 ? L"0 dB" : L"−" + std::to_wstring(60 - i * 12), 387 + 62 * i, 140, 34, 11, muted,
-                 false, DWRITE_TEXT_ALIGNMENT_CENTER);
+        if (base)
+            for (int i = 0; i <= 5; i++)
+                text(i == 5 ? L"0 dB" : L"−" + std::to_wstring(60 - i * 12), 387 + 62 * i, 140, 34, 11, muted,
+                     false, DWRITE_TEXT_ALIGNMENT_CENTER);
     }
-    void controller(const wchar_t *label, float x, int value, float progress) {
-        text(label, x, 199, 96, 13, muted);
-        text(std::to_wstring(value), x + 101, 199, 51, 19, ink, true, DWRITE_TEXT_ALIGNMENT_TRAILING);
-        box(x, 226, 152, 6, 3, track);
+    void controller(float x, int value, float progress) {
+        number(value, x + 101);
         if (progress > 0)
             box(x, 226, 152 * progress, 6, 3, accent);
     }
@@ -271,26 +302,33 @@ class window : canvas {
             box(341, y + 5 + n * 34.f * scroll / count, 2, n * n * 34.f / count, 1, muted);
     }
     void draw() {
-        begin(win);
-        box(28, 17, 28, 28, 7, ink);
-        for (int i = 0; i < 3; i++)
-            box(34 + i * 6, 23, 4, 16, 1, i == 2 ? ColorF(0x39c8ab) : bg);
-        for (int i = 0; i < 2; i++)
-            box(37 + i * 6, 22, 4, 10, 1, ink);
-        text(L"PianoBridge", 66, 30, 220, 20, ink, true);
-        if (hover == 2 || hover == 3)
-            box(hover == 2 ? 658 : 700, 12, 36, 36, 7, hot);
-        line_to(670, 30, 682, 30, muted);
-        line_to(713, 25, 723, 35, muted);
-        line_to(723, 25, 713, 35, muted);
-        box(28, 59, 696, 1, 0, line);
-        box(28, 167, 696, 1, 0, line);
-        selector(0);
-        meters();
-        selector(1);
-        controller(L"力度", 382, velocity, strength);
-        controller(L"延音踏板", 572, pedal, pressure);
-        keyboard(notes);
+        background([&] {
+            box(28, 17, 28, 28, 7, ink);
+            for (int i = 0; i < 3; i++)
+                box(34 + i * 6, 23, 4, 16, 1, i == 2 ? ColorF(0x39c8ab) : bg);
+            for (int i = 0; i < 2; i++)
+                box(37 + i * 6, 22, 4, 10, 1, ink);
+            text(L"PianoBridge", 66, 30, 220, 20, ink, true);
+            if (hover == 2 || hover == 3)
+                box(hover == 2 ? 658 : 700, 12, 36, 36, 7, hot);
+            line_to(670, 30, 682, 30, muted);
+            line_to(713, 25, 723, 35, muted);
+            line_to(723, 25, 713, 35, muted);
+            box(28, 59, 696, 1, 0, line);
+            box(28, 167, 696, 1, 0, line);
+            selector(0);
+            meters(true);
+            selector(1);
+            text(L"力度", 382, 199, 96, 13, muted);
+            text(L"延音踏板", 572, 199, 96, 13, muted);
+            for (float x : {382.f, 572.f})
+                box(x, 226, 152, 6, 3, track);
+            keyboard(notes, true);
+        });
+        meters(false);
+        controller(382, velocity, strength);
+        controller(572, pedal, pressure);
+        keyboard(notes, false);
         if (menu >= 0)
             popup();
         end();
@@ -318,11 +356,20 @@ class window : canvas {
     }
     void hide() {
         menu = -1;
+        wake.armed = false;
         ShowWindow(win, SW_HIDE);
-        animation();
-        reset();
     }
     void restore() {
+        if (!IsWindowVisible(win)) {
+            if (midi)
+                for (auto &pulse : midi->strikes)
+                    pulse = 0;
+            clear_keys();
+            levels[0] = levels[1] = peaks[0] = peaks[1] = 0;
+            if (audio)
+                for (auto &v : audio->stats.level)
+                    v = 0;
+        }
         ShowWindow(win, SW_SHOWNORMAL);
         SetForegroundWindow(win);
         animation();
@@ -344,6 +391,7 @@ class window : canvas {
     }
     void size_for(UINT dpi, int x, int y) {
         scale = dpi / 96.f;
+        frame_slot = false;
         reset();
         SetWindowPos(win, nullptr, x, y, lround(width * scale), lround(height * scale),
                      SWP_NOZORDER | SWP_NOACTIVATE);
@@ -397,6 +445,12 @@ class window : canvas {
         case WM_THEMECHANGED:
             appearance();
             return 0;
+        case WM_DISPLAYCHANGE:
+            frame_slot = false;
+            fallback = false;
+            reset();
+            paint_later();
+            return 0;
         case WM_DPICHANGED: {
             auto p = (RECT *)l;
             size_for(LOWORD(w), p->left, p->top);
@@ -408,8 +462,7 @@ class window : canvas {
             PAINTSTRUCT ps;
             BeginPaint(win, &ps);
             EndPaint(win, &ps);
-            if (IsWindowVisible(win))
-                draw();
+            repaint = true;
             return 0;
         }
         case WM_APP + 3:
@@ -423,12 +476,8 @@ class window : canvas {
                 SetTimer(win, 2, 400, nullptr);
             break;
         case WM_TIMER:
-            if (w == 1)
-                tick();
-            else {
-                KillTimer(win, 2);
-                refresh();
-            }
+            KillTimer(win, 2);
+            refresh();
             return 0;
         case WM_MOUSEMOVE:
         case WM_LBUTTONDOWN: {
@@ -458,7 +507,7 @@ class window : canvas {
             } else if (item == 2)
                 hide();
             else if (item == 3)
-                DestroyWindow(win);
+                hide();
             else if (item >= 0) {
                 refresh();
                 open(item);
@@ -515,7 +564,7 @@ class window : canvas {
                 tray_menu();
             return 0;
         case WM_CLOSE:
-            DestroyWindow(win);
+            hide();
             return 0;
         case WM_DESTROY:
             if (monitor && listener)
@@ -529,11 +578,23 @@ class window : canvas {
 
   public:
     int run() {
+        HANDLE instance = CreateEventW(nullptr, FALSE, FALSE, L"Local\\PianoBridge.Gui");
+        if (!instance)
+            return 1;
+        if (GetLastError() == ERROR_ALREADY_EXISTS) {
+            DWORD owner = 0;
+            GetWindowThreadProcessId(FindWindowW(L"PianoBridge.Gui", nullptr), &owner);
+            if (owner)
+                AllowSetForegroundWindow(owner);
+            SetEvent(instance);
+            CloseHandle(instance);
+            return 0;
+        }
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         WNDCLASSW c{};
         c.hInstance = GetModuleHandle(nullptr);
         c.lpfnWndProc = handler;
-        c.lpszClassName = L"PianoBridge";
+        c.lpszClassName = L"PianoBridge.Gui";
         c.hCursor = LoadCursor(nullptr, IDC_ARROW);
         c.hIcon = LoadIcon(c.hInstance, MAKEINTRESOURCE(1));
         RegisterClass(&c);
@@ -548,11 +609,58 @@ class window : canvas {
                  (r.top + r.bottom - MulDiv(height, dpi, 96)) / 2);
         ShowWindow(win, SW_SHOW);
         animation();
-        MSG msg;
-        while (GetMessage(&msg, nullptr, 0, 0) > 0) {
-            TranslateMessage(&msg);
-            DispatchMessage(&msg);
+
+        for (;;) {
+            MSG msg;
+            while (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE)) {
+                if (msg.message == WM_QUIT) {
+                    CloseHandle(instance);
+                    return 0;
+                }
+                TranslateMessage(&msg);
+                DispatchMessage(&msg);
+            }
+            bool visible = IsWindowVisible(win);
+            bool pending = visible && (repaint || animating);
+            // Take a fresh input snapshot only when DXGI can accept a frame.
+            if (pending) {
+                try {
+                    prepare(win);
+                    if (frame_slot || !ready) {
+                        wake.armed = true;
+                        tick();
+                        if (repaint || animating) {
+                            repaint = false;
+                            draw();
+                            frame_slot = false;
+                            if (!ready && animating)
+                                DwmFlush();
+                        }
+                        continue;
+                    }
+                } catch (HRESULT) {
+                    bool retry = bool(swap);
+                    reset();
+                    frame_slot = false;
+                    fallback = true;
+                    repaint = retry;
+                    animating = false;
+                    continue;
+                }
+            }
+            HANDLE handles[] = {instance, wake.changed.h, ready};
+            DWORD result = MsgWaitForMultipleObjectsEx(pending   ? 3
+                                                       : visible ? 2
+                                                                 : 1,
+                                                       handles, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+            if (result == WAIT_FAILED)
+                return 1;
+            if (result == 0)
+                restore();
+            if (result == 1 && visible)
+                animating = true;
+            if (result == 2 && pending)
+                frame_slot = true;
         }
-        return 0;
     }
 };
