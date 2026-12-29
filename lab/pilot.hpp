@@ -78,7 +78,7 @@ struct detector {
  fclose(f);
  }
 };
-void run(const wstring& id,const wstring& dest,int seconds,int pause_ms=0){
+void run(const wstring& id,const wstring& dest,int seconds,int pause_ms=0,audio_engine* engine=nullptr){
  apartment com; stream src,a,b;
  src.open(id,false);a.open(id,true);b.open(dest,true);
  if(src.rate()!=48000||b.rate()!=48000)throw HRESULT(E_INVALIDARG);
@@ -120,7 +120,8 @@ void run(const wstring& id,const wstring& dest,int seconds,int pause_ms=0){
  if(i==1)da.drain(a,ca.Get(),codes,latest);
  if(i==2)db.drain(b,cb.Get(),codes,latest);
  }
- src.client->Stop();a.client->Stop();b.client->Stop();
+ if(engine)engine->finish();
+ printf("pilot_end=%.5f\n",now());src.client->Stop();a.client->Stop();b.client->Stop();
  da.save("source");db.save("sink");
  auto f=fopen("emit.csv","w");fprintf(f,"id,submit,play\n");
  for(int i=0;i<=latest;i++)fprintf(f,"%d,%.5f,%.5f\n",i,codes[i].submit,codes[i].play);fclose(f);

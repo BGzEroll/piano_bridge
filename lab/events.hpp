@@ -2,6 +2,7 @@
 #include <psapi.h>
 struct experiment{
  double advance=-1,deadline=.72,reserve=1.5;
+ int policy=0,exclusive=0;
  bool adapt=true,no_mmcss=false;
 } opt;
 double thread_ms(){
@@ -9,6 +10,8 @@ double thread_ms(){
  return (c.dwHighDateTime*4294967296.+c.dwLowDateTime+d.dwHighDateTime*4294967296.+d.dwLowDateTime)*.0001;
 }
 struct logbook{
+ HRESULT init_hr=0;
+ struct prediction{double ref,deadline,pressure,next;}; vector<prediction> deadlines;
  double begin=0,cpu=0,runtime=0,in_rate=0,out_rate=0,in_period=0,out_period=0;
  DWORD worker{};
  struct packet{double arrival,qpc;UINT64 position,index;UINT32 n;DWORD flags,cpu;};
@@ -17,9 +20,11 @@ struct logbook{
  vector<packet> input;
  vector<signal> wake;
  vector<block> render;
- void init(int s){input.reserve(1200*s);wake.reserve(1800*s);render.reserve(200*s);}
+ void init(int s){deadlines.reserve(200*s);input.reserve(1200*s);wake.reserve(1800*s);render.reserve(200*s);}
  void save(){
- PROCESS_MEMORY_COUNTERS pm{};GetProcessMemoryInfo(GetCurrentProcess(),&pm,sizeof pm);
+ printf("exclusive_hr=%08lx policy=%d\n",init_hr,opt.policy);auto file=fopen("prediction.csv","w");fprintf(file,"ref,deadline,pressure,next\n");
+ for(auto p:deadlines)fprintf(file,"%.5f,%.5f,%.4f,%.5f\n",p.ref,p.deadline,p.pressure,p.next);
+ fclose(file);PROCESS_MEMORY_COUNTERS pm{};GetProcessMemoryInfo(GetCurrentProcess(),&pm,sizeof pm);
  auto f=fopen("meta.txt","w");
  fprintf(f,"%.4f %.0f %.0f %.6f %.6f %.4f %lu %lu\n",begin,in_rate,out_rate,in_period,out_period,runtime-cpu,DWORD(pm.WorkingSetSize/1024),DWORD(pm.PeakWorkingSetSize/1024));fclose(f);
  f=fopen("in.csv","w");fprintf(f,"arrival,qpc,position,index,n,flags,cpu\n");

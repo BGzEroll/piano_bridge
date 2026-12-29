@@ -35,5 +35,56 @@ patch('const double advance = timer.h ? .55 * std::min(period, packet) : 0;',
 patch('period * .72','period * opt.deadline')
 patch('constexpr double reserve = 1.5;', 'double reserve=opt.reserve;')
 patch('if (ring.under != stats.under || (waiting > period * .59 && t - last_pressure > 1000))','if (opt.adapt && (ring.under != stats.under || (waiting > period * .59 && t - last_pressure > 1000)))')
+patch("in.open(cfg.in.id, cfg.in.playback);",'''if(!cfg.in.playback&&opt.exclusive){
+    auto test=activate(cfg.in.id); WAVEFORMATEX pcm={1,1,48000,96000,2,16,0};
+    auto dur=opt.exclusive*10LL;
+    auto hr=test->Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE,AUDCLNT_STREAMFLAGS_EVENTCALLBACK,dur,dur,&pcm,nullptr);
+    trace.init_hr=hr;
+    if(SUCCEEDED(hr)){
+        in.client=test;
+        in.fmt.w=(WAVEFORMATEX*)CoTaskMemAlloc(sizeof pcm);
+        *in.fmt.w=pcm;
+        check(in.client->SetEventHandle(in.ready.h));
+        check(in.client->GetBufferSize(&in.size));in.period=in.size;
+        in.client->GetStreamLatency(&in.latency);
+        if(SUCCEEDED(in.client->GetService(IID_PPV_ARGS(&in.clock))))in.clock->GetFrequency(&in.frequency);
+    }
+}
+if(!in.client)in.open(cfg.in.id,cfg.in.playback);''')
+patch("double last_pressure = 0;",'''double last_pressure=0;
+ double predicted=0;
+ double pressure=0;''')
+patch('double offset = advance - stats.backoff;', '''double offset=advance-stats.backoff;
+ double ref=t;
+ if(opt.policy&&predicted>0){
+ double err=t-predicted;
+ if(fabs(err)<.45*period){
+ ref=predicted;
+ pressure=std::max(pressure*.998,std::max(0.,err-.3));
+ }
+ }
+ double limit_time=ref+period*opt.deadline;
+ if(opt.policy==2){
+ limit_time-=std::min(pressure,.18*period);
+ if(pressure>period*.1&&t-last_pressure>1500){
+ stats.backoff=std::min(advance,stats.backoff+.5);last_pressure=t;
+ }
+ }
+ if(opt.policy==4)ref=t;
+ ''')
+patch('t + period * opt.deadline - now()', 'limit_time - now()')
+patch('t - last_packet + offset, in.ms(in.period)','ref-last_packet+offset, in.ms(in.period)')
+patch('t - last_packet + offset > packet', 'ref - last_packet + offset > packet')
+patch('stats.stamps.written+=n;', '''if(qpc&&out.frequency){
+ // At zero padding the next shared engine pull is roughly one period
+ // before this frame's stream position. Reject discontinuous clock epochs.
+ double model=expected-period;
+ predicted=fabs(model-(t+period))<period*.4 ? model:0;
+ }
+ stats.stamps.written+=n;''')
+patch('feed ? 4 : 3, events', 'opt.policy==3?2:(feed ? 4 : 3), events')
+patch('if (opt.adapt && (ring.under', 'if(opt.adapt && (ring.under')
+patch('waiting > period * .59', 'waiting > period * (opt.policy?.80:.59)')
+patch('trace.runtime=thread_ms();', 'trace.runtime=thread_ms(); trace.deadlines.push_back({ref,limit_time,pressure,predicted});')
 Path('build-lab/instrumented.hpp').write_text(s)
 
