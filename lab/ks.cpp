@@ -92,7 +92,7 @@ struct ks_runner{
  if(regerr){printf("no notification\n");state(pin,KSSTATE_STOP);return;}
  }else for(auto& slot:slots){
  slot.data.resize(frames*2*ch);ev[nwait++]=slot.ready.h;
- if(!send(slot))break;
+ if(!send(slot)){--nwait;break;}
  }
  auto go=state(pin,KSSTATE_RUN);
  printf(" states=%lu/%lu/%lu block=%d depth=%d\n",acquire,paused,go,frames,depth);
@@ -169,7 +169,7 @@ if(loop&&alloc)return;
  if(loop&&!regerr){reg.prop.Id=7;io(p,&reg,sizeof reg,nullptr,0);}
 }
 int main(int argc,char** argv){
- setbuf(stdout,nullptr);
+ apartment com;setbuf(stdout,nullptr);
  int filter=argc>=3?atoi(argv[1]):-1,pin=argc>=3?atoi(argv[2]):-1;
  auto devs=SetupDiGetClassDevsW(&KSCATEGORY_AUDIO,nullptr,nullptr,DIGCF_PRESENT|DIGCF_DEVICEINTERFACE);
  for(unsigned j=0;;j++){
