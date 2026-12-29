@@ -16,7 +16,7 @@ def load(run):
             raw=f.extractfile(m).read()
             if not raw.strip():continue
             if name.endswith('.csv'):
-                stream=io.BytesIO(raw)
+                stream=io.BytesIO(raw.replace(b'"',b'').replace(b'\\n',b'\n'))
                 names=stream.readline().decode().strip().split(',')
                 if stream.tell()>=len(raw):continue
                 v=np.loadtxt(stream,delimiter=',',ndmin=2)
@@ -104,6 +104,11 @@ def analyze(run,d,summary,metrics,errors,windows,hits):
         if hasattr(d,'prediction'):
             metric('phase_error',o.wake-d.prediction.ref)
             metric('deadline_margin',d.prediction.deadline-o.release)
+        metric('queue_delta',np.diff(o.remaining)/d.ir*1000)
+        metric('release_interval',np.diff(o.release))
+        metric('ratio_step',np.abs(np.diff(o.ppm)))
+        metric('capture_step',np.diff(c.position))
+        metric('quiet',1-o.ok)
         for j in np.flatnonzero((np.diff(o.under,prepend=0)>0)|(np.diff(o.late,prepend=0)>0)|(np.diff(o.gap,prepend=0)>0)|(np.diff(o.over,prepend=0)>0)):
             i=np.searchsorted(c.arrival,o.before[j])
             prev=c.arrival[i-1] if i else np.nan
@@ -131,6 +136,11 @@ def analyze(run,d,summary,metrics,errors,windows,hits):
                         p['clock']=st.clock[valid[j]];p['residual']=p['delta']-p['clock']
                 metric('residual',[p['residual'] for p in pairs if 'residual' in p])
         hits.extend(dict(run=run,**p) for p in matches)
+    if hasattr(d,'frames'):
+        metric('gui_dt',np.diff(d.frames.time))
+    if hasattr(d,'load'):
+        metric('gpu',d.load.gpu_engine)
+        metric('cpu',d.load.cpu)
     if hasattr(d,'ks_in'):
         k=d.ks_in
         metric('arrival',np.diff(k.time))
@@ -139,6 +149,13 @@ def analyze(run,d,summary,metrics,errors,windows,hits):
         data=re.search(r'under=(\d+) over=(\d+)',d.console)
         if data:row.update(under=int(data[1]),over=int(data[2]))
         if hasattr(d.ks_out,'wake100ns'):metric('wake_to_submit',d.ks_out.time-d.ks_out.wake100ns/10000)
+        if hasattr(d.ks_out,'wake100ns'):
+            o=d.ks_out
+            j=np.searchsorted(k.time,o.time,side='right')-1
+            v=(j>=0)&(o.silent==0)
+            metric('ks_phase',o.wake100ns[v]/10000-k.time[j[v]]+o.queue[v]+(o.n[v]-k.n[j[v]])/48)
+        metric('block_ms',k.n/48)
+        metric('ks_silent',d.ks_out.silent if hasattr(d.ks_out,'silent') else d.ks_out.flags)
     if hasattr(d,'capture'):
         c=d.capture
         for key in sorted(set(zip(c.mode,c.hz,c.us))):

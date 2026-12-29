@@ -47,7 +47,7 @@ void run(config c,const char* path=nullptr){
  bool ok=ring.pull(c.o,ref-last+offset,packet,[&](int,frame y){
  if(t>5000)peak=max(peak,fabs(y.l-prev));prev=y.l;
  });
- if(firstok>=0&&!ok){misses++;failtime=t;}
+ if(firstok>=0&&!ok){misses++;if(failtime<0)failtime=t;}
  if(ok&&firstok<0)firstok=t;
  if(ok&&failtime>=0){recovered=max(recovered,t-failtime);failtime=-1;}
  if(c.mode==1||c.mode>=3){

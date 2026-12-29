@@ -9,7 +9,7 @@ build-lab/sim "$1" >>"$out"
 
 cp "$out" lab/derived/replay.csv
 sed -i '2,$d' lab/derived/replay.csv
-build-env/bin/python lab/replay.py mx m1 m2 p1 p2 p3 ex0 ex1 ex7 pause >>lab/derived/replay.csv
+build-env/bin/python lab/replay.py mx m1 m2 p1 p2 p3 ex0 ex1 ex7 pause q0 q1 q2 q3 f1 f2 f3 f4 >>lab/derived/replay.csv
 head -1 "$out" >lab/derived/hour.csv
 for spec in "48000 48 480" "48000 480 480" "48000 480 48" "44100 132 480" "96000 192 480";do
  (for d in -300 300;do build-lab/sim 3600 $spec $d 3;done) > "build-lab/hour-$spec" &
@@ -22,4 +22,6 @@ for spec in "48000 48 480" "48000 480 480" "48000 480 48" "44100 132 480" "96000
 done
 wait
 cat build-lab/gentle-* >> lab/derived/gentle.csv
+g++ -O3 -std=c++20 -I src lab/step.cpp -o build-lab/step
+build-lab/step > lab/derived/step.csv
 
