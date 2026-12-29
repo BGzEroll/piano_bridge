@@ -14,7 +14,9 @@ for target in "$@"; do
    cp "$dir/v3/loopback.exe" "$dir/legacy.exe"
    continue
  fi
+ source=$target
+ if [ "$target" = auto ];then python3 lab/auto.py;source=bridge;fi
  if [ "$target" = bridge ];then python3 lab/instrument.py; fi
- x86_64-w64-mingw32-g++-posix -std=c++20 -DUNICODE -D_UNICODE -DNOMINMAX -D_WIN32_WINNT=0x0A00 -O3 -Wall -Wextra -static -s -Wl,--no-insert-timestamp -I src -I lab -I "$dir" lab/"$target".cpp -o "$dir/$target.exe" -lavrt -lole32 -luuid -lwinmm -lpsapi -lsetupapi -lksuser -lksguid -ladvapi32 -lpdh
+ x86_64-w64-mingw32-g++-posix -std=c++20 -DUNICODE -D_UNICODE -DNOMINMAX -D_WIN32_WINNT=0x0A00 -O3 -Wall -Wextra -static -s -Wl,--no-insert-timestamp -I src -I lab -I "$dir" lab/"$source".cpp -o "$dir/$target.exe" -lavrt -lole32 -luuid -lwinmm -lpsapi -lsetupapi -lksuser -lksguid -ladvapi32 -lpdh
 done
 echo "$rev" > "$dir/commit.txt"

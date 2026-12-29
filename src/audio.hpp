@@ -12,7 +12,7 @@ struct stream {
     UINT32 size{}, period{};
     UINT64 frequency{};
     REFERENCE_TIME latency{};
-    bool small = false;
+    bool small = false, exclusive = false;
     clock_fit fit;
     void measure() {
         UINT64 pos, stamp;
@@ -62,9 +62,106 @@ struct stream {
         if (SUCCEEDED(client->GetService(IID_PPV_ARGS(&clock))))
             clock->GetFrequency(&frequency);
     }
+    // Exclusive input is a trial, never a requirement. Validate actual
+    // delivery before using the advertised period for scheduling.
+    bool try_capture(const endpoint &d, UINT rate, WORD channels, WORD bits, REFERENCE_TIME span) {
+        auto test = activate(d.id);
+        WAVEFORMATEXTENSIBLE f{};
+        auto &wave = f.Format;
+        wave = {WAVE_FORMAT_EXTENSIBLE,    channels, rate, DWORD(channels * rate * bits / 8),
+                WORD(channels * bits / 8), bits,     22};
+        f.Samples.wValidBitsPerSample = bits;
+        f.dwChannelMask = channels == 1 ? 4 : 3;
+        f.SubFormat = {WAVE_FORMAT_PCM, 0, 0x10, {128, 0, 0, 170, 0, 56, 155, 113}};
+        if (test->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &wave, nullptr) != S_OK) {
+            wave.wFormatTag = WAVE_FORMAT_PCM;
+            wave.cbSize = 0;
+            if (test->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &wave, nullptr) != S_OK)
+                return false;
+        }
+        // A supported format which cannot start may be in use by another app.
+        check(test->Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, span, span,
+                               &wave, nullptr));
+        check(test->SetEventHandle(ready.h));
+        UINT32 count;
+        check(test->GetBufferSize(&count));
+        ComPtr<IAudioCaptureClient> reader;
+        check(test->GetService(IID_PPV_ARGS(&reader)));
+        const double expected = count * 1000. / rate;
+        unsigned packets = 0, irregular = 0;
+        double start = now(), last = 0;
+        check(test->Start());
+        while (now() - start < 350) {
+            if (WaitForSingleObject(ready.h, DWORD(4 * expected + 10)) != WAIT_OBJECT_0)
+                break;
+            for (;;) {
+                BYTE *data;
+                UINT32 frames;
+                DWORD flags;
+                auto hr = reader->GetBuffer(&data, &frames, &flags, nullptr, nullptr);
+                if (hr == AUDCLNT_S_BUFFER_EMPTY)
+                    break;
+                check(hr);
+                double t = now();
+                check(reader->ReleaseBuffer(frames));
+                if (packets > 2 &&
+                    (frames != count || t - last < .45 * expected || t - last > 1.8 * expected ||
+                     (flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY)))
+                    ++irregular;
+                ++packets;
+                last = t;
+            }
+            if (irregular > 2)
+                break;
+        }
+        check(test->Stop());
+        if (irregular > 2 || packets * expected < 300)
+            throw HRESULT(AUDCLNT_E_BUFFER_ERROR);
+        check(test->Reset());
+        check(test->GetStreamLatency(&latency));
+        fmt.w = (WAVEFORMATEX *)CoTaskMemAlloc(sizeof f);
+        if (!fmt.w)
+            throw HRESULT(E_OUTOFMEMORY);
+        memcpy(fmt.w, &f, sizeof f);
+        client = test;
+        period = size = count;
+        exclusive = true;
+        if (SUCCEEDED(client->GetService(IID_PPV_ARGS(&clock))))
+            clock->GetFrequency(&frequency);
+        return true;
+    }
+    void open_input(const endpoint &d) {
+        if (!d.playback) {
+            try {
+                auto test = activate(d.id);
+                format mix;
+                check(test->GetMixFormat(&mix.w));
+                REFERENCE_TIME shared_period{}, minimum{};
+                check(test->GetDevicePeriod(&shared_period, &minimum));
+                ComPtr<IAudioClient3> v;
+                UINT32 def, step, lo, hi;
+                auto rate = mix.w->nSamplesPerSec;
+                if (SUCCEEDED(test.As(&v)) &&
+                    SUCCEEDED(v->GetSharedModeEnginePeriod(mix.w, &def, &step, &lo, &hi)))
+                    shared_period = 10000000LL * lo / rate;
+                if (minimum > 0 && minimum < shared_period && mix.w->nChannels <= 2) {
+                    for (WORD channels = mix.w->nChannels; channels; --channels)
+                        for (WORD bits : {32, 24, 16})
+                            if (try_capture(d, rate, channels, bits, minimum))
+                                return;
+                }
+            } catch (HRESULT) {
+                // Discard the trial client before opening the shared mix format.
+            }
+        }
+        open(d.id, d.playback);
+    }
+
     wstring describe() const {
         return fmt.label() + L"  ·  " + std::to_wstring(period) + L" fr" +
-               (small ? L"  IAudioClient3" : L"  Shared");
+               (exclusive ? L"  Exclusive"
+                : small   ? L"  IAudioClient3"
+                          : L"  Shared");
     }
     float sample(const BYTE *p) const {
         if (fmt.tag() == 3) {
@@ -178,7 +275,7 @@ class audio_engine {
             source.open(cfg.in.id, false);
             check(source.client->GetService(IID_PPV_ARGS(&feed)));
         }
-        in.open(cfg.in.id, cfg.in.playback);
+        in.open_input(cfg.in);
         out.open(cfg.out, false);
         check(in.client->GetService(IID_PPV_ARGS(&capture)));
         check(out.client->GetService(IID_PPV_ARGS(&render)));
@@ -200,8 +297,10 @@ class audio_engine {
             }
         } timer;
         const double period = out.ms(out.period), packet = in.ms(in.period);
-        const double advance = timer.h ? .55 * std::min(period, packet) : 0;
-        constexpr double reserve = 1.5;
+        const bool short_period = period < 4;
+        const double advance = timer.h ? (short_period ? .55 * std::min(period, packet) : .85 * period) : 0;
+        const double reserve = short_period ? 1.5 : 1.3;
+        double predicted = 0, pressure = 0;
         resampler ring(in.rate(), out.rate(), reserve);
         double last_pressure = 0;
         double last_packet = 0, last_wake = 0, phase = 0, next_clock = 0;
@@ -308,15 +407,29 @@ class audio_engine {
             }
             last_wake = t;
             double offset = advance - stats.backoff;
+            // Predict the engine epoch from the previous block's presentation
+            // position. Ignore discontinuous clocks, and bound the wait even
+            // when the wake itself is late.
+            double ref = t;
+            if (predicted > 0 && fabs(t - predicted) < .45 * period) {
+                ref = predicted;
+                pressure = std::max(pressure * .998, std::max(0., t - ref - .3));
+            }
+            const double deadline =
+                ref + (short_period ? .72 : .89) * period - std::min(pressure, .18 * period);
+            if (pressure > period * .1 && t - last_pressure > 1500) {
+                stats.backoff = std::min(advance, stats.backoff + .5);
+                last_pressure = t;
+            }
             auto need_input = [&] {
                 return ring.short_block(n) ||
-                       (!ring.playing_now() && t - last_packet + offset > packet + reserve);
+                       (!ring.playing_now() && ref - last_packet + offset > packet + reserve);
             };
             double waiting = 0, cpu_wait = 0;
             if (offset > 0 && last_packet && t - last_packet < packet + period && need_input()) {
                 HANDLE pending[] = {stop.h, timer.h, in.ready.h, source.ready.h};
                 LARGE_INTEGER due;
-                due.QuadPart = -LONGLONG(std::max(.01, t + period * .72 - now()) * 10000);
+                due.QuadPart = -LONGLONG(std::max(.01, deadline - now()) * 10000);
                 check(SetWaitableTimer(timer.h, &due, 0, nullptr, nullptr, FALSE)
                           ? S_OK
                           : HRESULT_FROM_WIN32(GetLastError()));
@@ -347,16 +460,19 @@ class audio_engine {
             BYTE *buf;
             check(render->GetBuffer(n, &buf));
             double step = ring.ratio();
-            bool ok = ring.pull(n, t - last_packet + offset, in.ms(in.period),
+            bool ok = ring.pull(n, ref - last_packet + offset, in.ms(in.period),
                                 [&](int i, frame x) { out.encode(buf + i * out.fmt.w->nBlockAlign, x); });
             check(render->ReleaseBuffer(n, ok && !cfg.mute ? 0 : AUDCLNT_BUFFERFLAGS_SILENT));
+            double expected = 0;
             if (ok)
-                stats.stamps.submit(stats.samples - ring.frames() - n * step, in.rate(), now(),
-                                    out.clock.Get(), out.frequency, out.rate());
+                expected = stats.stamps.submit(stats.samples - ring.frames() - n * step, in.rate(), now(),
+                                               out.clock.Get(), out.frequency, out.rate());
+            predicted = expected ? expected + out.ms(n) - 2 * period : 0;
             stats.stamps.written += n;
             // Back off when scheduling approaches the deadline. Relax gradually
             // after sustained clean operation, never jump the resampling cursor.
-            if (ring.under != stats.under || (waiting > period * .59 && t - last_pressure > 1000)) {
+            if (ring.under != stats.under ||
+                (waiting > period * (short_period ? .59 : .80) && t - last_pressure > 1000)) {
                 stats.backoff = std::min(advance, stats.backoff + std::min(1., .12 * period));
                 last_pressure = t;
             } else if (t - last_pressure > 30000 && ok)

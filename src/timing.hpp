@@ -27,7 +27,7 @@ struct timing {
         if (qpc)
             input_age.add(arrival - qpc * .0001);
     }
-    void submit(double first, double rate, double t, IAudioClock *clock, UINT64 freq, UINT32 output_rate) {
+    double submit(double first, double rate, double t, IAudioClock *clock, UINT64 freq, UINT32 output_rate) {
         for (unsigned i = 0; i < std::min<size_t>(packets, history.size()); i++) {
             auto &p = history[(packets - i - 1) % history.size()];
             if (first < p.begin)
@@ -39,9 +39,11 @@ struct timing {
                 double played = stamp * .0001 + (double(written) / output_rate - double(pos) / freq) * 1000;
                 render_lead.add(played - t);
                 device.add(played - captured);
+                return played;
             }
-            return;
+            break;
         }
+        return 0;
     }
     void print(FILE *f) {
         fprintf(f, "position_breaks=%u timestamp_errors=%u\n", breaks, invalid);
