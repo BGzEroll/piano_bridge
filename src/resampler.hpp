@@ -56,6 +56,14 @@ class resampler {
         }
     }
     int lookahead() const { return half; }
+    // Once a confirmed source gap has already exhausted playout, do not
+    // interpolate the pre-gap tail into the first block of a new segment.
+    void new_segment() {
+        reprime();
+        integral = ppm = fraction = 0;
+        write = read = 0;
+        std::fill(ring.end() - taps - half, ring.end() - taps, frame{});
+    }
     double frames() const { return write - read - fraction; }
     double queued_ms() const { return frames() * 1000 / input; }
     double ratio() const { return nominal * (1 + ppm * 1e-6); }

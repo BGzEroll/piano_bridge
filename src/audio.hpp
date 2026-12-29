@@ -342,9 +342,14 @@ class audio_engine {
                 auto breaks = stats.stamps.breaks;
                 stats.stamps.push(stats.samples, position, stamp, last_packet, flags);
                 // A loopback source may pause its clock without changing its position.
-                if (breaks != stats.stamps.breaks ||
-                    (previous_packet && last_packet - previous_packet > 4 * std::max(packet, period)))
+                const bool interrupted =
+                    previous_packet && last_packet - previous_packet > 4 * std::max(packet, period);
+                if (breaks != stats.stamps.breaks || interrupted)
                     in.fit = {};
+                if (interrupted && !ring.playing_now()) {
+                    stats.skipped += ring.frames();
+                    ring.new_segment();
+                }
                 if (stamp && !(flags & AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR))
                     in.fit.add(stamp * .0001, in.ms(position));
                 if (active && (flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY))
