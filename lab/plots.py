@@ -25,13 +25,13 @@ def finish(f,n):
 def v(data,r,col):return np.array([float(x[col]) for x in data if x['run']==r and x.get(col)])
 m=rows('matches');tr=rows('trend')
 f,a,b=fig()
-for tag,label,col in [('q0','基线',blue),('cx1','候选',green),('p7','激进短测',red)]:
+for tag,label,col in [('q0','基线',blue),('steady','候选',green),('edge4','激进短测',red)]:
     x=np.sort(v(m,tag,'delta'));a.plot(x,np.arange(1,len(x)+1)/len(x),color=col,lw=2,label=f'{label}  n={len(x)}')
 a.set(xlabel='数字回环差值（ms）',ylabel='累积概率',title='X41Q → SHINE   /   编码回环分布')
-a.legend(loc='lower right')
+a.legend(loc='center',bbox_to_anchor=(.4,.4))
 p=rows("metrics")
 def avg(tag,kind):return next(float(x["mean"]) for x in p if x['run']==tag and x['metric']==kind)
-for i,(run,c) in enumerate([('q0',blue),('cx1',green)]):
+for i,(run,c) in enumerate([('q0',blue),('steady',green)]):
     x=[avg(run,k) for k in ('phase','clock','delta')]
     b.barh(np.arange(3)+(.18 if i==0 else -.18),x,.31,color=c,label=['基线','候选'][i])
     for j,t in enumerate(x):b.text(t+.25,j+(.18 if i==0 else -.18),f'{t:.2f}',va='center',color=c)
