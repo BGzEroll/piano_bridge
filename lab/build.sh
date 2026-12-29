@@ -1,0 +1,20 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/.."
+dir=build-lab
+mkdir -p "$dir"
+rev=$(git rev-parse HEAD)
+export PATH="$HOME/.local/pb-tools/usr/bin:$PATH"
+for target in "$@"; do
+ if [ "$target" = stable ]; then
+   git archive v0.3.0 | tar -xf - -C "$dir"
+   cmake -S "$dir" -B "$dir/v3" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=tools/windows.cmake >/dev/null
+   cmake --build "$dir/v3" --target PianoBridge loopback
+   cp "$dir/v3/PianoBridge.exe" "$dir/stable.exe"
+   cp "$dir/v3/loopback.exe" "$dir/legacy.exe"
+   continue
+ fi
+ if [ "$target" = bridge ];then python3 lab/instrument.py; fi
+ x86_64-w64-mingw32-g++-posix -std=c++20 -DUNICODE -D_UNICODE -DNOMINMAX -D_WIN32_WINNT=0x0A00 -O3 -Wall -Wextra -static -s -Wl,--no-insert-timestamp -I src -I lab -I "$dir" lab/"$target".cpp -o "$dir/$target.exe" -lavrt -lole32 -luuid -lwinmm -lpsapi -lsetupapi -lksuser -lksguid -ladvapi32 -lpdh
+done
+echo "$rev" > "$dir/commit.txt"
