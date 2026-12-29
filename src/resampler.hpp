@@ -10,7 +10,8 @@ struct frame{float l,r;};
 // Both ring cursors belong to the same event thread. Hold the FIR history
 // behind the read cursor, and reserve half a kernel of future samples.
 class resampler{
- static constexpr int half=32, taps=2*half, phases=1024;
+ static constexpr int phases=512;
+ int half,taps;
  std::vector<float> table;
  std::vector<frame> ring;
  int mask;
@@ -21,11 +22,11 @@ class resampler{
  public:
  int under=0,over=0;
  double ppm=0;
- resampler(double in,double out,double reserve_ms):table(taps*(phases+1)),input(in),output(out),target(reserve_ms*.001*in+half),nominal(in/out){
+ resampler(double in,double out,double reserve_ms):half(int(ceil(48*std::max(1.,in/out)))),taps(2*half),table(taps*(phases+1)),input(in),output(out),target(reserve_ms*.001*in+half),nominal(in/out){
  int size=1;while(size<in*.25+target+taps)size*=2;
- mask=size-1;ring.resize(size);
+ mask=size-1;ring.resize(size+taps);
  // Blackman-windowed fractional delay filters, normalized for unity DC.
- double cutoff=.94*std::min(1.,out/in);
+ double cutoff=.955*std::min(1.,out/in);
  for(int p=0;p<=phases;p++){
  auto h=table.data()+p*taps;
  double sum=0;
@@ -37,14 +38,19 @@ class resampler{
  for(int k=0;k<taps;k++)h[k]/=sum;
  }
  }
+ int lookahead()const{return half;}
  double frames()const{return write-read-fraction;}
  double queued_ms()const{return frames()*1000/input;}
  double ratio()const{return nominal*(1+ppm*1e-6);}
  template<class Source>void push(int n,Source get){
- if(write-read+n+half>int64_t(ring.size())){
+ if(write-read+n+half>mask+1){
  ++over;read=write;fraction=0;playing=false;
  }
- for(int i=0;i<n;i++)ring[write++&mask]=get(i);
+ // Mirror only the prefix needed for contiguous convolution at wrap.
+ for(int i=0;i<n;i++){
+ auto index=write++&mask;ring[index]=get(i);
+ if(index<taps)ring[index+mask+1]=ring[index];
+ }
  }
  template<class Sink>bool pull(int n,double age_ms,double packet_ms,Sink put){
  double needed=n*ratio();
@@ -65,12 +71,14 @@ class resampler{
  double next=std::clamp(integral+filtered*.48,-.005,.005)*1e6;
  double step=ratio();
  for(int i=0;i<n;i++){
- auto h=table.data()+int(fraction*phases+.5)*taps;
+ double phase=fraction*phases;
+ auto h=table.data()+int(phase)*taps;
+ float alpha=phase-int(phase);
  int start=int((read-half+1)&mask);
  frame y{};
  for(int k=0;k<taps;k++){
- auto x=ring[(start+k)&mask];
- y.l+=x.l*h[k];y.r+=x.r*h[k];
+ auto x=ring[start+k];float weight=h[k]+alpha*(h[k+taps]-h[k]);
+ y.l+=x.l*weight;y.r+=x.r*weight;
  }
  put(i,y);fraction+=step;int advance=int(fraction);read+=advance;fraction-=advance;
  }

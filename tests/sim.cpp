@@ -16,7 +16,7 @@ void trial(int in,int out,int packet,int block,double drift,double jitter,int se
  bool ok=r.pull(block,(t-last)*1000,packet*1000./in,[&](int,frame y){if(t>1)peak=std::max(peak,fabs(y.l-prev));prev=y.l;});
  if(t>5&&ok){double q=r.queued_ms();low=std::min(low,q);high=std::max(high,q);sum+=q;n++;}
  }
- printf("%d->%d %d/%d drift=%+.0f jitter=%.1f reserve=%.1f seconds=%d q=%.2f/%.2f/%.2f ppm=%.1f under=%d over=%d peak_step=%.3f\n",in,out,packet,block,drift,jitter,reserve,seconds,low,sum/n,high,r.ppm,r.under,r.over,peak);
+ printf("%d->%d %d/%d drift=%+.0f jitter=%.2f reserve=%.1f seconds=%d q=%.2f/%.2f/%.2f ppm=%.1f under=%d over=%d peak_step=%.3f\n",in,out,packet,block,drift,jitter,reserve,seconds,low,sum/n,high,r.ppm,r.under,r.over,peak);
  if(!n||r.under||r.over||peak>.25)exit(1);
 }
 int main(int argc,char** argv){
