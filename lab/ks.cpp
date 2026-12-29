@@ -32,7 +32,7 @@ struct reg_event{KSPROPERTY prop;HANDLE event;};
 DWORD state(HANDLE pin,KSSTATE target){
  return prop(pin,KSPROPSETID_Connection,KSPROPERTY_CONNECTION_STATE,target,KSPROPERTY_TYPE_SET);
 }
-int budget=4;
+double budget=4,advance_ms=0;
 struct ks_runner{
  struct block{double t;int frames;uint64_t play,write;DWORD flags;double queue;};
  struct voice{OVERLAPPED ov{};event ready;KSSTREAM_HEADER head{};vector<BYTE> data;};
@@ -57,15 +57,15 @@ struct ks_runner{
  });
  incoming.push_back({t,n,pos.PlayOffset,pos.WriteOffset,flags,ring.queued_ms()});
  }
- void play(){
+ void play(double ref){
  UINT32 pad;check(sink.client->GetCurrentPadding(&pad));
  if(pad>=sink.period)return;
  auto n=sink.period-pad;BYTE* p;check(render->GetBuffer(n,&p));
  double t=now();
- bool ok=ring.pull(n,incoming.empty()?0:t-incoming.back().t,frames/48.,[&](int i,frame x){sink.encode(p+i*sink.fmt.w->nBlockAlign,x);});
+ bool ok=ring.pull(n,incoming.empty()?0:ref-incoming.back().t+advance_ms,frames/48.,[&](int i,frame x){sink.encode(p+i*sink.fmt.w->nBlockAlign,x);});
  // Privacy: perform the full conversion and explicitly silence the render packet.
  check(render->ReleaseBuffer(n,AUDCLNT_BUFFERFLAGS_SILENT));
- outgoing.push_back({t,int(n),pos.WriteOffset,pad,DWORD(!ok),ring.queued_ms()});
+ outgoing.push_back({t,int(n),UINT64(ref*10000),pad,DWORD(!ok),ring.queued_ms()});
  }
  void run(int seconds,wave_buffer b,DWORD regerr,HANDLE sig,int depth){
  incoming.reserve(2000*seconds);outgoing.reserve(500*seconds);
@@ -98,16 +98,23 @@ struct ks_runner{
  auto go=state(pin,KSSTATE_RUN);
  printf(" states=%lu/%lu/%lu block=%d depth=%d\n",acquire,paused,go,frames,depth);
  sink.client->Start();double start=now();unsigned cycle=0;
- while(!go&&now()-start<seconds*1000){
- auto index=WaitForMultipleObjects(nwait,ev,FALSE,500);
- if(index>=unsigned(nwait))break;
+unsigned head=0;
+ HANDLE timer=CreateWaitableTimerExW(nullptr,nullptr,CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,TIMER_ALL_ACCESS);
+ double ref=0;
+ while(nwait>=2&&!go&&now()-start<seconds*1000){
+ HANDLE data_ready=b.addr?sig:slots[head].ready.h;
+ HANDLE main_wait[]={ev[0],data_ready};
+ HANDLE waiting[]={timer,data_ready};
+ auto index=WaitForMultipleObjects(2,ref?waiting:main_wait,FALSE,500);
+ if(index>=2)break;
  if(!index){
- if(b.addr&&position.address&&position.bits==32){
- auto raw=*static_cast<volatile ULONG*>(position.address);
- pos.WriteOffset=raw;
+ if(ref){play(ref);ref=0;continue;}
+ ref=now();
+ if(advance_ms&&timer){
+ LARGE_INTEGER due;due.QuadPart=-84000;
+ SetWaitableTimer(timer,&due,0,nullptr,nullptr,FALSE);
  }
- play();continue;}
- if(b.addr){
+ }else if(b.addr){
  ULONG active=(++cycle)%2;
  if(position.address&&position.bits==32){
  auto raw=*static_cast<volatile ULONG*>(position.address);
@@ -117,18 +124,25 @@ struct ks_runner{
  if(b.barrier)MemoryBarrier();
  consume((BYTE*)b.addr+(1-active)*(b.bytes/2),frames,0);
  }else{
- auto& v=slots[index-1];DWORD used=0;
- if(!GetOverlappedResult(pin,&v.ov,&used,FALSE)){printf(" completion_error=%lu\n",GetLastError());break;}
+ auto& v=slots[head];DWORD used=0;
+ if(!GetOverlappedResult(pin,&v.ov,&used,FALSE)){printf(" completion_error=%lu\\n",GetLastError());break;}
  consume(v.data.data(),v.head.DataUsed/(ch*2),v.head.OptionsFlags);
  if(!send(v))break;
+ head=(head+1)%(nwait-1);
+ }
+ if(ref){
+ double age=incoming.empty()?0:ref-incoming.back().t;
+ if(timer&&advance_ms&&(ring.short_block(sink.period)||(!ring.playing_now()&&age+advance_ms>frames/48.+budget)))continue;
+ play(ref);ref=0;
  }
  }
+ if(timer)CloseHandle(timer);
  sink.client->Stop();state(pin,KSSTATE_PAUSE);state(pin,KSSTATE_STOP);
  if(!b.addr){CancelIoEx(pin,nullptr);for(auto& v:slots)if(v.ov.hEvent){DWORD u;GetOverlappedResult(pin,&v.ov,&u,TRUE);}}
  printf(" received=%zu rendered=%zu under=%d over=%d elapsed=%.3f\n",incoming.size(),outgoing.size(),ring.under,ring.over,now()-start);
  for(auto v:{&incoming,&outgoing}){
  auto f=fopen(v==&incoming?"ks_in.csv":"ks_out.csv","w");
- fprintf(f,"time,n,play,write,flags,queue\n");
+ fprintf(f,v==&incoming?"time,n,play,write,flags,queue\n":"time,n,wake100ns,pad,silent,queue\n");
  for(auto& z:*v)fprintf(f,"%.5f,%d,%llu,%llu,%lu,%.4f\n",z.t,z.frames,z.play,z.write,z.flags,z.queue);
  fclose(f);
  }
@@ -218,7 +232,7 @@ int main(int argc,char** argv){
  if(int(j)==filter&&int(i)==pin&&flow==KSPIN_DATAFLOW_OUT&&comm!=KSPIN_COMMUNICATION_BRIDGE&&pcm&&!inst.CurrentCount){
  printf("sizes=%zu,%zu,%zu fmt=%lx,%lx,%lx\n",sizeof(KSPIN_CONNECT),sizeof(KSDATAFORMAT),sizeof(WAVEFORMATEXTENSIBLE),KSDATAFORMAT_TYPE_AUDIO.Data1,KSDATAFORMAT_SUBTYPE_PCM.Data1,KSDATAFORMAT_SPECIFIER_WAVEFORMATEX.Data1);
 if(argc>=7){
- budget=argc>8?atoi(argv[8]):4;target_ms=atoi(argv[5]);depth=atoi(argv[6]);if(depth<1||depth>16||target_ms<1||target_ms>40)return 2;
+ budget=argc>8?atof(argv[8]):4;advance_ms=argc>9?atof(argv[9]):0;target_ms=atoi(argv[5]);depth=atoi(argv[6]);if(depth<1||depth>16||target_ms<1||target_ms>40)return 2;
  try{attempt(h.h,i,argc>7?atoi(argv[7]):1,48000,atoi(argv[4]),atoi(argv[3]),true,GENERIC_READ|GENERIC_WRITE);}catch(HRESULT hr){printf("hr=%08lx\n",hr);}
  }else for(bool loop:{true,false})for(WORD channels:{1,2})for(bool ext:{true,false})for(DWORD access:{GENERIC_READ,GENERIC_READ|GENERIC_WRITE})attempt(h.h,i,channels,48000,loop,argc>3?atoi(argv[3]):2,ext,access);
  }
