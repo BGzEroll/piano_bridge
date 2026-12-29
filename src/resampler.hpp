@@ -26,6 +26,10 @@ class resampler {
   public:
     int under = 0, over = 0;
     double ppm = 0;
+    void reprime() {
+        playing = false;
+        filtered = 0;
+    }
     bool playing_now() const { return playing; }
     bool short_block(int n) const { return playing && frames() < n * ratio() + half; }
     resampler(double in, double out, double reserve_ms)

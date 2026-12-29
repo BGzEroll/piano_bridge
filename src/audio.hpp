@@ -12,7 +12,7 @@ struct stream {
     UINT32 size{}, period{};
     UINT64 frequency{};
     REFERENCE_TIME latency{};
-    bool small = false, exclusive = false;
+    bool small = false, exclusive = false, bursty = false;
     clock_fit fit;
     void measure() {
         UINT64 pos, stamp;
@@ -115,8 +115,10 @@ struct stream {
                 break;
         }
         check(test->Stop());
-        if (irregular > 2 || packets * expected < 300)
+        if (irregular > 2 || packets * expected < 300) {
+            bursty = true;
             throw HRESULT(AUDCLNT_E_BUFFER_ERROR);
+        }
         check(test->Reset());
         check(test->GetStreamLatency(&latency));
         fmt.w = (WAVEFORMATEX *)CoTaskMemAlloc(sizeof f);
@@ -200,6 +202,7 @@ struct stream {
 struct audio_stats {
     std::atomic<float> level[2]{};
     timing stamps;
+    double skipped = 0;
     int deferred = 0, under = 0, over = 0, gap = 0, late = 0;
     double backoff = 0;
     std::atomic<HRESULT> error{};
@@ -220,6 +223,7 @@ struct audio_stats {
             correction);
         fprintf(f, "capture_fit/render_clock_ppm=%.2f/%.2f\n", in_ppm, out_ppm);
         fprintf(f, "deferred=%d backoff_ms=%.2f\n", deferred, backoff);
+        fprintf(f, "resync_surplus_frames=%.0f\n", skipped);
         stamps.print(f);
         interval.print(f, "wake");
         work.print(f, "work");
@@ -299,7 +303,8 @@ class audio_engine {
         const double period = out.ms(out.period), packet = in.ms(in.period);
         const bool short_period = period < 4;
         const double advance = timer.h ? (short_period ? .55 * std::min(period, packet) : .85 * period) : 0;
-        const double reserve = short_period ? 1.5 : 1.3;
+        // A driver which delivered batches in the trial needs one more input quantum.
+        const double reserve = (short_period ? 1.5 : 1.3) + (in.bursty ? packet : 0.);
         double predicted = 0, pressure = 0;
         resampler ring(in.rate(), out.rate(), reserve);
         double last_pressure = 0;
@@ -402,8 +407,14 @@ class audio_engine {
 
             if (last_wake) {
                 stats.interval.add(t - last_wake);
-                if (active && !pad && t - last_wake > 1.5 * out.ms(out.period))
+                if (active && !pad && t - last_wake > 1.5 * period) {
                     ++stats.late;
+                    // A missed output quantum leaves surplus input. Re-prime only after
+                    // a measured deadline loss instead of bending pitch for many seconds.
+                    ring.reprime();
+                    predicted = 0;
+                    out.fit = {};
+                }
             }
             last_wake = t;
             double offset = advance - stats.backoff;
@@ -459,10 +470,14 @@ class audio_engine {
 
             BYTE *buf;
             check(render->GetBuffer(n, &buf));
+            bool restart = !ring.playing_now();
+            double fill_at_restart = ring.frames();
             double step = ring.ratio();
             bool ok = ring.pull(n, ref - last_packet + offset, in.ms(in.period),
                                 [&](int i, frame x) { out.encode(buf + i * out.fmt.w->nBlockAlign, x); });
             check(render->ReleaseBuffer(n, ok && !cfg.mute ? 0 : AUDCLNT_BUFFERFLAGS_SILENT));
+            if (ok && restart && active)
+                stats.skipped += std::max(0., fill_at_restart - ring.frames() - n * step);
             double expected = 0;
             if (ok)
                 expected = stats.stamps.submit(stats.samples - ring.frames() - n * step, in.rate(), now(),
@@ -473,7 +488,8 @@ class audio_engine {
             // after sustained clean operation, never jump the resampling cursor.
             if (ring.under != stats.under ||
                 (waiting > period * (short_period ? .59 : .80) && t - last_pressure > 1000)) {
-                stats.backoff = std::min(advance, stats.backoff + std::min(1., .12 * period));
+                stats.backoff = std::min(
+                    advance, stats.backoff + (ring.under != stats.under ? std::min(1., .12 * period) : .15));
                 last_pressure = t;
             } else if (t - last_pressure > 30000 && ok)
                 stats.backoff = std::max(0., stats.backoff - out.ms(n) * .00002);
