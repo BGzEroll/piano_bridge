@@ -104,7 +104,7 @@ class window {
         label(L"缓冲", 26, 196, 60);
         mode = combo(94, 192, 206);
         for (auto text :
-             {L"自动低延迟  ·  2 ms", L"低余量  ·  1.2 ms", L"高余量  ·  5 ms", L"系统默认周期 / 满缓冲"})
+             {L"自动低延迟  ·  2 ms", L"实验低余量  ·  1.2 ms", L"高余量  ·  5 ms", L"系统默认周期 / 满缓冲"})
             add(mode, text);
         choose(mode, std::clamp(_wtoi(value(L"mode").c_str()), 0, 3));
         label(L"音量", 322, 196, 48);
