@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 $bin = (Resolve-Path "$PSScriptRoot\$Exe.exe").Path
 $dir = Join-Path $PSScriptRoot $Run
 New-Item -Type Directory $dir | Out-Null
-$info = [ordered]@{revision=(Get-Content "$PSScriptRoot\commit.txt");exe=$Exe;sha256=(Get-FileHash $bin).Hash;params=$Params;condition=$Condition;start=(Get-Date -Format o);windows=[Environment]::OSVersion.Version.ToString()}
+$info = [ordered]@{revision=(if(Test-Path "$PSScriptRoot\$Exe.rev"){Get-Content "$PSScriptRoot\$Exe.rev"}else{Get-Content "$PSScriptRoot\commit.txt"});exe=$Exe;sha256=(Get-FileHash $bin).Hash;params=$Params;condition=$Condition;start=(Get-Date -Format o);windows=[Environment]::OSVersion.Version.ToString()}
 $start=@{FilePath=$bin;WorkingDirectory=$dir;WindowStyle='Hidden';PassThru=$true;RedirectStandardOutput="$dir\console.txt";RedirectStandardError="$dir\error.txt"}
 if($Params){$start.ArgumentList=$Params}
 $p=Start-Process @start
