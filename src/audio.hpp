@@ -336,11 +336,14 @@ class audio_engine {
                 if (hr == AUDCLNT_S_BUFFER_EMPTY)
                     return;
                 check(hr);
+                double previous_packet = last_packet;
                 last_packet = now();
                 packet_size = n;
                 auto breaks = stats.stamps.breaks;
                 stats.stamps.push(stats.samples, position, stamp, last_packet, flags);
-                if (breaks != stats.stamps.breaks)
+                // A loopback source may pause its clock without changing its position.
+                if (breaks != stats.stamps.breaks ||
+                    (previous_packet && last_packet - previous_packet > 4 * std::max(packet, period)))
                     in.fit = {};
                 if (stamp && !(flags & AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR))
                     in.fit.add(stamp * .0001, in.ms(position));
