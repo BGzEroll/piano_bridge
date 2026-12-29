@@ -65,7 +65,8 @@ inline wstring device_id(IMMDevice *dev) {
 }
 inline wstring default_out() {
     ComPtr<IMMDevice> d;
-    return SUCCEEDED(enumerator()->GetDefaultAudioEndpoint(eRender, eMultimedia, &d)) ? device_id(d.Get()) : L"";
+    return SUCCEEDED(enumerator()->GetDefaultAudioEndpoint(eRender, eMultimedia, &d)) ? device_id(d.Get())
+                                                                                      : L"";
 }
 inline vector<endpoint> devices() {
     auto e = enumerator();
@@ -88,12 +89,14 @@ inline vector<endpoint> devices() {
     }
     return result;
 }
-inline vector<wstring> midi_names(){
- vector<wstring> names;
- for(UINT i=0;i<midiInGetNumDevs();i++){
- MIDIINCAPSW c{};midiInGetDevCapsW(i,&c,sizeof c);names.emplace_back(c.szPname);
- }
- return names;
+inline vector<wstring> midi_names() {
+    vector<wstring> names;
+    for (UINT i = 0; i < midiInGetNumDevs(); i++) {
+        MIDIINCAPSW c{};
+        midiInGetDevCapsW(i, &c, sizeof c);
+        names.emplace_back(c.szPname);
+    }
+    return names;
 }
 struct format {
     WAVEFORMATEX *w = nullptr;
@@ -155,6 +158,7 @@ inline void probe(FILE *log) {
         }
         fputc('\n', log);
     }
-    i=0;
- for(auto& name:midi_names())fprintf(log,"MIDI in %d %s\n",i++,utf8(name).c_str());
+    i = 0;
+    for (auto &name : midi_names())
+        fprintf(log, "MIDI in %d %s\n", i++, utf8(name).c_str());
 }

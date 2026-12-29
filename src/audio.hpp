@@ -1,7 +1,8 @@
 #pragma once
 #include "windows.hpp"
 #include "resampler.hpp"
-#include "stats.hpp"
+#include "timing.hpp"
+#include "clock_fit.hpp"
 
 struct stream {
     event ready;
@@ -12,22 +13,15 @@ struct stream {
     UINT64 frequency{};
     REFERENCE_TIME latency{};
     bool small = false;
-    UINT64 first_pos = 0, first_time = 0;
-    double ppm = 0;
+    clock_fit fit;
     void measure() {
         UINT64 pos, stamp;
-        if (!frequency || clock->GetPosition(&pos, &stamp) != S_OK || !pos)
-            return;
-        if (!first_time) {
-            first_time = stamp;
-            first_pos = pos;
-        }
-        if (stamp > first_time + 10000000)
-            ppm = ((pos - first_pos) * 1e7 / frequency / (stamp - first_time) - 1) * 1e6;
+        if (frequency && clock->GetPosition(&pos, &stamp) == S_OK && pos)
+            fit.add(stamp * .0001, pos * 1000. / frequency);
     }
     unsigned rate() const { return fmt.w->nSamplesPerSec; }
     double ms(double n) const { return 1000 * n / rate(); }
-    void open(const wstring &id, bool loop, bool fast) {
+    void open(const wstring &id, bool loop) {
         client = activate(id);
         check(client->GetMixFormat(&fmt.w));
         auto w = fmt.w;
@@ -40,7 +34,7 @@ struct stream {
         UINT32 def{}, step{}, lo{}, hi{};
         if (SUCCEEDED(client.As(&v)) && SUCCEEDED(v->GetSharedModeEnginePeriod(w, &def, &step, &lo, &hi))) {
             period = def;
-            if (fast && !loop) {
+            if (!loop) {
                 small = SUCCEEDED(
                     v->InitializeSharedAudioStream(AUDCLNT_STREAMFLAGS_EVENTCALLBACK, lo, w, nullptr));
                 if (small)
@@ -107,39 +101,43 @@ struct stream {
 };
 
 struct audio_stats {
-    std::atomic<double> queue{}, ppm{}, ratio{}, estimate{}, clock_diff{};
-    std::atomic<int> under{}, over{}, gap{}, late{};
+    std::atomic<float> level[2]{};
+    timing stamps;
+    int deferred = 0, under = 0, over = 0, gap = 0, late = 0;
+    double backoff = 0;
     std::atomic<HRESULT> error{};
     std::atomic<bool> running{};
     wstring input, output, extra;
-    distribution interval, work, delay, occupancy, age, padding;
+    distribution interval, work, delay, occupancy, age, padding, waits;
     double energy = 0, seconds = 0;
     uint64_t samples = 0;
     bool mmcss = false;
-    double in_ppm = 0, out_ppm = 0;
+    double in_ppm = 0, out_ppm = 0, correction = 0;
     void report(FILE *f) {
         fprintf(f, "%s -> %s mmcss=%d hr=%08lx time=%.2fs\n", utf8(input).c_str(), utf8(output).c_str(),
                 mmcss, error.load(), seconds);
         fprintf(f, "%s\n", utf8(extra).c_str());
         fprintf(
             f, "samples=%llu rms=%.7f under=%d over=%d discontinuity=%d empty_render=%d correction=%.2fppm\n",
-            (unsigned long long)samples, samples ? sqrt(energy / samples) : 0, under.load(), over.load(),
-            gap.load(), late.load(), ppm.load());
+            (unsigned long long)samples, samples ? sqrt(energy / samples) : 0, under, over, gap, late,
+            correction);
         fprintf(f, "audio_clock_ppm=%.2f/%.2f\n", in_ppm, out_ppm);
+        fprintf(f, "deferred=%d backoff_ms=%.2f\n", deferred, backoff);
+        stamps.print(f);
         interval.print(f, "wake");
         work.print(f, "work");
         occupancy.print(f, "post_queue");
-        age.print(f, "packet_age");
+        age.print(f, "arrival_to_wake");
+        waits.print(f, "input_wait");
         padding.print(f, "padding");
-        delay.print(f, "capture_to_render_queue");
+        delay.print(f, "phase_adjusted_queue");
     }
 };
 struct audio_config {
     endpoint in;
     wstring out;
-    bool fast = true;
-    double reserve = 2;
-    bool signal = false;
+    bool signal = false, mute = false;
+    HWND notify = nullptr;
 };
 
 class audio_engine {
@@ -148,14 +146,15 @@ class audio_engine {
 
   public:
     audio_stats stats;
-    std::atomic<float> gain{1};
-    audio_engine(audio_config cfg, float volume) : gain(volume) {
+    explicit audio_engine(audio_config cfg) {
         thread = std::thread([this, cfg] {
             try {
                 apartment com;
                 process(cfg);
             } catch (HRESULT hr) {
                 stats.error = hr;
+                if (cfg.notify)
+                    PostMessage(cfg.notify, WM_APP + 3, 0, 0);
             }
             stats.running = false;
         });
@@ -175,11 +174,11 @@ class audio_engine {
         ComPtr<IAudioCaptureClient> capture;
         ComPtr<IAudioRenderClient> render, feed;
         if (cfg.signal) {
-            source.open(cfg.in.id, false, cfg.fast);
+            source.open(cfg.in.id, false);
             check(source.client->GetService(IID_PPV_ARGS(&feed)));
         }
-        in.open(cfg.in.id, cfg.in.playback, cfg.fast);
-        out.open(cfg.out, false, cfg.fast);
+        in.open(cfg.in.id, cfg.in.playback);
+        out.open(cfg.out, false);
         check(in.client->GetService(IID_PPV_ARGS(&capture)));
         check(out.client->GetService(IID_PPV_ARGS(&render)));
         stats.input = in.describe();
@@ -189,7 +188,21 @@ class audio_engine {
                    L" clock=" + std::to_wstring(s.frequency);
         };
         stats.extra = details(in) + L" ->" + details(out);
-        resampler ring(in.rate(), out.rate(), cfg.reserve);
+        // Leave margin before the next shared-engine quantum. If the ring is
+        // short, wait only for the missing input event or the high resolution deadline.
+        struct deadline_timer {
+            HANDLE h = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                                              TIMER_ALL_ACCESS);
+            ~deadline_timer() {
+                if (h)
+                    CloseHandle(h);
+            }
+        } timer;
+        const double period = out.ms(out.period), packet = in.ms(in.period);
+        const double advance = timer.h ? .55 * std::min(period, packet) : 0;
+        constexpr double reserve = 1.5;
+        resampler ring(in.rate(), out.rate(), reserve);
+        double last_pressure = 0;
         double last_packet = 0, last_wake = 0, phase = 0, next_clock = 0;
         UINT32 packet_size = 0;
         bool active = false;
@@ -202,7 +215,7 @@ class audio_engine {
             BYTE *p;
             check(feed->GetBuffer(n, &p));
             for (UINT32 i = 0; i < n; i++) {
-                float x = .01f * sin(phase);
+                float x = .00005f * sin(phase);
                 phase += 2 * std::numbers::pi * 997 / source.rate();
                 source.encode(p + i * source.fmt.w->nBlockAlign, {x, x});
             }
@@ -213,21 +226,31 @@ class audio_engine {
                 BYTE *p;
                 UINT32 n;
                 DWORD flags;
-                auto hr = capture->GetBuffer(&p, &n, &flags, nullptr, nullptr);
+                UINT64 position, stamp;
+                auto hr = capture->GetBuffer(&p, &n, &flags, &position, &stamp);
                 if (hr == AUDCLNT_S_BUFFER_EMPTY)
                     return;
                 check(hr);
                 last_packet = now();
                 packet_size = n;
+                stats.stamps.push(stats.samples, position, stamp, last_packet, flags);
                 if (active && (flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY))
                     ++stats.gap;
+                frame peaks{};
                 ring.push(n, [&](int i) {
                     frame x = flags & AUDCLNT_BUFFERFLAGS_SILENT ? frame{}
                                                                  : in.decode(p + i * in.fmt.w->nBlockAlign);
+                    peaks.l = std::max(peaks.l, fabsf(x.l));
+                    peaks.r = std::max(peaks.r, fabsf(x.r));
                     if (cfg.signal)
                         stats.energy += x.l * x.l;
                     return x;
                 });
+                for (int ch = 0; ch < 2; ch++) {
+                    float v = ch ? peaks.r : peaks.l;
+                    if (v > stats.level[ch].load(std::memory_order_relaxed))
+                        stats.level[ch].store(v, std::memory_order_relaxed);
+                }
                 stats.samples += n;
                 check(capture->ReleaseBuffer(n));
             }
@@ -242,6 +265,7 @@ class audio_engine {
         BYTE *initial;
         check(render->GetBuffer(out.size, &initial));
         check(render->ReleaseBuffer(out.size, AUDCLNT_BUFFERFLAGS_SILENT));
+        stats.stamps.written = out.size;
         check(out.client->Start());
         stats.running = true;
         double start = now();
@@ -262,7 +286,7 @@ class audio_engine {
                 continue;
             UINT32 pad;
             check(out.client->GetCurrentPadding(&pad));
-            UINT32 limit = cfg.fast ? std::min(out.size, out.period) : out.size;
+            UINT32 limit = std::min(out.size, out.period);
             if (pad >= limit)
                 continue;
             UINT32 n = limit - pad;
@@ -273,44 +297,86 @@ class audio_engine {
                     ++stats.late;
             }
             last_wake = t;
+            double offset = advance - stats.backoff;
+            auto need_input = [&] {
+                return ring.short_block(n) ||
+                       (!ring.playing_now() && t - last_packet + offset > packet + reserve);
+            };
+            double waiting = 0, cpu_wait = 0;
+            if (offset > 0 && last_packet && t - last_packet < packet + period && need_input()) {
+                HANDLE pending[] = {stop.h, timer.h, in.ready.h, source.ready.h};
+                LARGE_INTEGER due;
+                due.QuadPart = -LONGLONG(std::max(.01, t + period * .72 - now()) * 10000);
+                check(SetWaitableTimer(timer.h, &due, 0, nullptr, nullptr, FALSE)
+                          ? S_OK
+                          : HRESULT_FROM_WIN32(GetLastError()));
+                double start_wait = now(), blocked = 0;
+                while (need_input()) {
+                    double before_wait = now();
+                    DWORD res = WaitForMultipleObjects(feed ? 4 : 3, pending, FALSE, INFINITE);
+                    blocked += now() - before_wait;
+                    if (res == 0) {
+                        stats.seconds = (now() - start) / 1000;
+                        return;
+                    }
+                    if (res == 1)
+                        break;
+                    if (res == 3)
+                        generate();
+                    else if (res == 2)
+                        drain();
+                    else
+                        throw HRESULT(E_FAIL);
+                }
+                waiting = now() - start_wait;
+                ++stats.deferred;
+                stats.waits.add(waiting);
+                cpu_wait = blocked;
+            }
+
             BYTE *buf;
             check(render->GetBuffer(n, &buf));
-            float volume = gain.load(std::memory_order_relaxed);
             double step = ring.ratio();
-            bool ok = ring.pull(n, std::max(0., t - last_packet), in.ms(in.period), [&](int i, frame x) {
-                out.encode(buf + i * out.fmt.w->nBlockAlign, {x.l * volume, x.r * volume});
-            });
-            check(render->ReleaseBuffer(n, ok ? 0 : AUDCLNT_BUFFERFLAGS_SILENT));
+            bool ok = ring.pull(n, t - last_packet + offset, in.ms(in.period),
+                                [&](int i, frame x) { out.encode(buf + i * out.fmt.w->nBlockAlign, x); });
+            check(render->ReleaseBuffer(n, ok && !cfg.mute ? 0 : AUDCLNT_BUFFERFLAGS_SILENT));
+            if (ok)
+                stats.stamps.submit(stats.samples - ring.frames() - n * step, in.rate(), now(),
+                                    out.clock.Get(), out.frequency, out.rate());
+            stats.stamps.written += n;
+            // Back off when scheduling approaches the deadline. Relax gradually
+            // after sustained clean operation, never jump the resampling cursor.
+            if (ring.under != stats.under || (waiting > period * .59 && t - last_pressure > 1000)) {
+                stats.backoff = std::min(advance, stats.backoff + std::min(1., .12 * period));
+                last_pressure = t;
+            } else if (t - last_pressure > 30000 && ok)
+                stats.backoff = std::max(0., stats.backoff - out.ms(n) * .00002);
             stats.under = ring.under;
             stats.over = ring.over;
             if (ok) {
                 active = true;
-                stats.queue = ring.queued_ms();
-                stats.occupancy.add(stats.queue);
-                stats.ppm = ring.ppm;
-                stats.ratio = ring.ratio();
+                stats.occupancy.add(ring.queued_ms());
+                stats.correction = ring.ppm;
                 stats.padding.add(out.ms(pad));
                 if (packet_size) {
 
-                    stats.age.add(std::max(0., t - last_packet));
+                    stats.age.add(t - last_packet);
                     double before = ring.queued_ms() + in.ms(n * step);
                     // Software estimate: time since packet delivery plus offset of
                     // the first rendered frame in the FIFO and existing render padding.
-                    double latency =
-                        std::max(0., t - last_packet) + before - in.ms(packet_size) + out.ms(pad);
-                    stats.estimate = latency;
+                    double latency = (t - last_packet) + before - in.ms(packet_size) + out.ms(pad);
+
                     stats.delay.add(latency);
                 }
             }
             if (t >= next_clock) {
                 in.measure();
                 out.measure();
-                next_clock = t + 1000;
-                stats.in_ppm = in.ppm;
-                stats.out_ppm = out.ppm;
-                stats.clock_diff = in.ppm - out.ppm;
+                next_clock = t + 250;
+                stats.in_ppm = in.fit.ppm;
+                stats.out_ppm = out.fit.ppm;
             }
-            stats.work.add(now() - t);
+            stats.work.add(now() - t - cpu_wait);
         }
         stats.seconds = (now() - start) / 1000;
         out.client->Stop();

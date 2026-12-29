@@ -3,7 +3,6 @@ param(
     [string]$Project = 'projects/piano_bridge',
     [string]$Destination = '.\PianoBridge',
     [string]$SourceName,
-    [string]$OutputName,
     [int]$Seconds = 30
 )
 $ErrorActionPreference = 'Stop'
@@ -21,16 +20,10 @@ function Invoke-BridgeTest([string]$Arguments, [string]$Report) {
     if ($LASTEXITCODE -or $proc.ExitCode) { throw "Test or upload failed ($Report)" }
 }
 Invoke-BridgeTest '--probe' 'devices.txt'
-if (!$SourceName -or !$OutputName) { return }
-function Find-Output([string]$Name) {
-    $found = @(Get-Content "$dir\devices.txt" -Encoding UTF8 | Where-Object {
-        $_ -match '^\d+ out' -and $_.Contains($Name)
-    })
-    if ($found.Count -ne 1) { throw "Expected one playback endpoint matching $Name" }
-    return ($found[0] -split ' ')[0]
-}
-$source = Find-Output $SourceName
-$output = Find-Output $OutputName
-if ($source -eq $output) { throw 'Loopback feedback' }
-Invoke-BridgeTest "--bench $source $output $Seconds 2 0" 'full.txt'
-Invoke-BridgeTest "--bench $source $output $Seconds 2 1" 'fast.txt'
+if (!$SourceName) { return }
+$found = @(Get-Content "$dir\devices.txt" -Encoding UTF8 | Where-Object {
+    $_ -match '^\d+ out ' -and $_.Contains($SourceName)
+})
+if ($found.Count -ne 1) { throw "Expected one non-default playback endpoint matching $SourceName" }
+$source = ($found[0] -split ' ')[0]
+Invoke-BridgeTest "--bench $source $Seconds" 'bench.txt'
