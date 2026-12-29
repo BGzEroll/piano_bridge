@@ -1,4 +1,5 @@
 #include "audio.hpp"
+#include "midi.hpp"
 #include <psapi.h>
 static double cpu(){
  FILETIME a,b,k,u;GetProcessTimes(GetCurrentProcess(),&a,&b,&k,&u);
@@ -8,6 +9,13 @@ static double cpu(){
 static int cli(int n,LPWSTR* args,FILE* log){
  wstring mode=args[1];
  if(mode==L"--probe"){probe(log);return 0;}
+ if(mode==L"--midi"&&n>=5){
+ midi_router r;vector<UINT> out;
+ for(int i=4;i<n-1;i++)out.push_back(_wtoi(args[i]));
+ try{r.start(_wtoi(args[2]),out);}catch(MMRESULT code){fprintf(log,"WinMM %u\n",code);return 1;}
+ Sleep(1000*_wtoi(args[3]));r.finish();r.report(log);
+ return r.errors||r.lost||r.backwards;
+ }
  if(mode==L"--bench"&&n==8){
  auto list=devices();int i=_wtoi(args[2]),j=_wtoi(args[3]);
  if(i<0||j<0||i>=int(list.size())||j>=int(list.size())||!list[i].playback||!list[j].playback||i==j)return 2;
