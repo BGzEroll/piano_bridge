@@ -28,13 +28,13 @@ s=s.replace("    HWND win{};",'''    vector<double> stamps;unsigned first=0,last
   SetTimer(win,42,10000,nullptr);
  }
  void phase(){
-  printf("phase=%d qpc=%.4f visible=%d frames=%zu gpu=%d first=%u last=%u\\\\n",activity,now(),IsWindowVisible(win),stamps.size(),!!swap,first,last);
+  printf("phase=%d qpc=%.4f visible=%d frames=%zu gpu=%d first=%u last=%u\\n",activity,now(),IsWindowVisible(win),stamps.size(),!!swap,first,last);
   if(activity++==0)hide();
   else if(activity==2){ShowWindow(win,SW_SHOWNOACTIVATE);animation();paint_later();}
   else{
    KillTimer(win,42);stop=true;generator.join();
    audio->finish();trace.save();auto f=fopen("report.txt","w");audio->stats.report(f);fclose(f);
-   f=fopen("frames.csv","w");fprintf(f,"time\\\\n");for(double t:stamps)fprintf(f,"%.5f\\\\n",t);fclose(f);
+   f=fopen("frames.csv","w");fprintf(f,"time\\n");for(double t:stamps)fprintf(f,"%.5f\\n",t);fclose(f);
    DestroyWindow(win);
   }
  }
