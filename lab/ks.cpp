@@ -1,4 +1,4 @@
-#include "windows.hpp"
+#include "audio.hpp"
 #include <ks.h>
 #include <ksmedia.h>
 #include <setupapi.h>
@@ -32,6 +32,104 @@ struct reg_event{KSPROPERTY prop;HANDLE event;};
 DWORD state(HANDLE pin,KSSTATE target){
  return prop(pin,KSPROPSETID_Connection,KSPROPERTY_CONNECTION_STATE,target,KSPROPERTY_TYPE_SET);
 }
+struct ks_runner{
+ struct block{double t;int frames;uint64_t play,write;DWORD flags;double queue;};
+ struct voice{OVERLAPPED ov{};event ready;KSSTREAM_HEADER head{};vector<BYTE> data;};
+ stream sink;ComPtr<IAudioRenderClient> render;
+ vector<block> incoming;
+ vector<block> outgoing;
+ KSAUDIO_POSITION pos{};
+ struct register_desc{void* address;ULONG bits;UINT64 numerator,denominator;ULONG accuracy;} position{};
+ int period;
+ int frames;
+ int ch;
+ HANDLE pin;
+ resampler ring;
+ ks_runner(HANDLE p,int channels,int n,int ms):period(ms),frames(n),ch(channels),pin(p),ring(48000,48000,ms){}
+ void consume(BYTE* src,int n,DWORD flags){
+ if(!n)return;
+ auto t=now();
+ prop(pin,KSPROPSETID_Audio,KSPROPERTY_AUDIO_POSITION,pos);
+ ring.push(n,[&](int j){
+ short x=0;memcpy(&x,src+2*j*ch,2);
+ return frame{x/32768.f,x/32768.f};
+ });
+ incoming.push_back({t,n,pos.PlayOffset,pos.WriteOffset,flags,ring.queued_ms()});
+ }
+ void play(){
+ UINT32 pad;check(sink.client->GetCurrentPadding(&pad));
+ if(pad>=sink.period)return;
+ auto n=sink.period-pad;BYTE* p;check(render->GetBuffer(n,&p));
+ double t=now();
+ bool ok=ring.pull(n,incoming.empty()?0:t-incoming.back().t,frames/48.,[&](int i,frame x){sink.encode(p+i*sink.fmt.w->nBlockAlign,x);});
+ // Privacy: perform the full conversion and explicitly silence the render packet.
+ check(render->ReleaseBuffer(n,AUDCLNT_BUFFERFLAGS_SILENT));
+ outgoing.push_back({t,int(n),0,pad,DWORD(!ok),ring.queued_ms()});
+ }
+ void run(int seconds,wave_buffer b,DWORD regerr,HANDLE sig,int depth){
+ incoming.reserve(2000*seconds);outgoing.reserve(500*seconds);
+ sink.open(default_out(),false);if(sink.rate()!=48000)throw HRESULT(E_INVALIDARG);
+ check(sink.client->GetService(IID_PPV_ARGS(&render)));
+ vector<voice> slots(depth);
+ HANDLE ev[20]={sink.ready.h};
+ auto send=[&](voice& v){
+ v.ov={};v.ov.hEvent=v.ready.h;v.head={};v.head.Size=sizeof(KSSTREAM_HEADER);
+ v.head.Data=v.data.data();v.head.FrameExtent=v.data.size();v.head.PresentationTime.Numerator=1;v.head.PresentationTime.Denominator=1;
+ if(DeviceIoControl(pin,IOCTL_KS_READ_STREAM,nullptr,0,&v.head,sizeof v.head,nullptr,&v.ov))SetEvent(v.ready.h);
+ else if(GetLastError()!=ERROR_IO_PENDING){printf(" read_error=%lu\n",GetLastError());return false;}
+ return true;
+ };
+ priority pr;
+ auto acquire=state(pin,KSSTATE_ACQUIRE);auto paused=state(pin,KSSTATE_PAUSE);
+ int nwait=1;
+ if(b.addr){
+ frames=b.bytes/(4*ch);
+ ev[nwait++]=sig;
+ struct request{KSPROPERTY prop;void* base;}r{};
+ r.prop.Set=KSPROPSETID_RtAudio;r.prop.Id=3;r.prop.Flags=KSPROPERTY_TYPE_GET;
+ auto rc=io(pin,&r,sizeof r,&position,sizeof position);
+ printf(" register_query=%lu width=%lu accuracy=%lu ratio=%llu/%llu\n",rc,position.bits,position.accuracy,position.numerator,position.denominator);
+ if(regerr){printf("no notification\n");state(pin,KSSTATE_STOP);return;}
+ }else for(auto& slot:slots){
+ slot.data.resize(frames*2*ch);ev[nwait++]=slot.ready.h;
+ if(!send(slot))break;
+ }
+ auto go=state(pin,KSSTATE_RUN);
+ printf(" states=%lu/%lu/%lu block=%d depth=%d\n",acquire,paused,go,frames,depth);
+ sink.client->Start();double start=now();unsigned cycle=0;
+ while(!go&&now()-start<seconds*1000){
+ auto index=WaitForMultipleObjects(nwait,ev,FALSE,500);
+ if(index>=unsigned(nwait))break;
+ if(!index){play();continue;}
+ if(b.addr){
+ ULONG active=(++cycle)%2;
+ if(position.address&&position.bits==32&&position.denominator){
+ auto raw=*static_cast<volatile ULONG*>(position.address);
+ pos.WriteOffset=(UINT64(raw)*position.numerator/position.denominator)%b.bytes;
+ active=pos.WriteOffset>=b.bytes/2;
+ }
+ if(b.barrier)MemoryBarrier();
+ consume((BYTE*)b.addr+(1-active)*(b.bytes/2),frames,0);
+ }else{
+ auto& v=slots[index-1];DWORD used=0;
+ if(!GetOverlappedResult(pin,&v.ov,&used,FALSE)){printf(" completion_error=%lu\n",GetLastError());break;}
+ consume(v.data.data(),v.head.DataUsed/(ch*2),v.head.OptionsFlags);
+ if(!send(v))break;
+ }
+ }
+ sink.client->Stop();state(pin,KSSTATE_PAUSE);state(pin,KSSTATE_STOP);
+ if(!b.addr){CancelIoEx(pin,nullptr);for(auto& v:slots)if(v.ov.hEvent){DWORD u;GetOverlappedResult(pin,&v.ov,&u,TRUE);}}
+ printf(" received=%zu rendered=%zu under=%d over=%d elapsed=%.3f\n",incoming.size(),outgoing.size(),ring.under,ring.over,now()-start);
+ for(auto v:{&incoming,&outgoing}){
+ auto f=fopen(v==&incoming?"ks_in.csv":"ks_out.csv","w");
+ fprintf(f,"time,n,play,write,flags,queue\n");
+ for(auto& z:*v)fprintf(f,"%.5f,%d,%llu,%llu,%lu,%.4f\n",z.t,z.frames,z.play,z.write,z.flags,z.queue);
+ fclose(f);
+ }
+ }
+};
+int target_ms=3,depth=4;
+
 void attempt(HANDLE h,uint i,WORD ch,int hz,bool loop,int seconds,bool ext,DWORD access){
  struct connection{KSPIN_CONNECT connect;struct{KSDATAFORMAT DataFormat;WAVEFORMATEXTENSIBLE ext;} fmt;} req{};
  auto& c=req.connect;
@@ -56,29 +154,19 @@ void attempt(HANDLE h,uint i,WORD ch,int hz,bool loop,int seconds,bool ext,DWORD
  printf(" latency=%lu fifo=%lu chip=%lu codec=%lu",err,lat.fifo,lat.chip,lat.codec);
  KSAUDIO_POSITION pos{};printf(" pos_query=%lu",prop(p,KSPROPSETID_Audio,KSPROPERTY_AUDIO_POSITION,pos));
  wave_request r{};r.prop.Set=KSPROPSETID_RtAudio;r.prop.Id=5;r.prop.Flags=KSPROPERTY_TYPE_GET;
- r.bytes=hz*2*ch*6/1000;r.count=2;
+ r.bytes=hz*2*ch*target_ms*2/1000;r.count=2;
  wave_buffer b{};auto alloc=io(p,&r,sizeof r,&b,sizeof b);
  printf(" wave_event=%lu",alloc);
  if(alloc){r.prop.Id=1;alloc=io(p,&r,sizeof r,&b,sizeof b);printf(" wave_poll=%lu",alloc);}
  printf(" bytes=%lu\n",b.bytes);
  if(!seconds)return;
- if(alloc){return;}
+if(loop&&alloc)return;
  event signal;reg_event reg{};reg.prop.Set=KSPROPSETID_RtAudio;reg.prop.Id=6;reg.prop.Flags=KSPROPERTY_TYPE_SET;reg.event=signal.h;
- auto regerr=io(p,&reg,sizeof reg,nullptr,0);
- auto acquire=state(p,KSSTATE_ACQUIRE);auto paused=state(p,KSSTATE_PAUSE);auto run=state(p,KSSTATE_RUN);
- printf(" register=%lu state=%lu,%lu,%lu\n",regerr,acquire,paused,run);
- if(!run){
- double t=now();unsigned updates=0;
- while(now()-t<1000*seconds){
- if(WaitForSingleObject(signal.h,regerr?1:500)==WAIT_TIMEOUT&&!regerr)break;
- auto last=pos.WriteOffset;
- if(prop(p,KSPROPSETID_Audio,KSPROPERTY_AUDIO_POSITION,pos))break;
- if(pos.WriteOffset!=last)++updates;
- }
- printf(" pos_changes=%u\n",updates);
- }
- state(p,KSSTATE_PAUSE);state(p,KSSTATE_STOP);
- if(!regerr){reg.prop.Id=7;io(p,&reg,sizeof reg,nullptr,0);}
+ auto regerr=loop?io(p,&reg,sizeof reg,nullptr,0):0;
+ printf(" register=%lu\n",regerr);
+ ks_runner runner(p,ch,target_ms*48,target_ms);
+ runner.run(seconds,b,regerr,signal.h,depth);
+ if(loop&&!regerr){reg.prop.Id=7;io(p,&reg,sizeof reg,nullptr,0);}
 }
 int main(int argc,char** argv){
  setbuf(stdout,nullptr);
@@ -123,7 +211,10 @@ int main(int argc,char** argv){
  puts("");
  if(int(j)==filter&&int(i)==pin&&flow==KSPIN_DATAFLOW_OUT&&comm!=KSPIN_COMMUNICATION_BRIDGE&&pcm&&!inst.CurrentCount){
  printf("sizes=%zu,%zu,%zu fmt=%lx,%lx,%lx\n",sizeof(KSPIN_CONNECT),sizeof(KSDATAFORMAT),sizeof(WAVEFORMATEXTENSIBLE),KSDATAFORMAT_TYPE_AUDIO.Data1,KSDATAFORMAT_SUBTYPE_PCM.Data1,KSDATAFORMAT_SPECIFIER_WAVEFORMATEX.Data1);
-for(bool loop:{true,false})for(WORD channels:{1,2})for(bool ext:{true,false})for(DWORD access:{GENERIC_READ,GENERIC_READ|GENERIC_WRITE})attempt(h.h,i,channels,48000,loop,argc>3?atoi(argv[3]):2,ext,access);
+if(argc>=7){
+ target_ms=atoi(argv[5]);depth=atoi(argv[6]);if(depth<1||depth>16||target_ms<1||target_ms>40)return 2;
+ try{attempt(h.h,i,argc>7?atoi(argv[7]):1,48000,atoi(argv[4]),atoi(argv[3]),true,GENERIC_READ|GENERIC_WRITE);}catch(HRESULT hr){printf("hr=%08lx\n",hr);}
+ }else for(bool loop:{true,false})for(WORD channels:{1,2})for(bool ext:{true,false})for(DWORD access:{GENERIC_READ,GENERIC_READ|GENERIC_WRITE})attempt(h.h,i,channels,48000,loop,argc>3?atoi(argv[3]):2,ext,access);
  }
  }
  }
