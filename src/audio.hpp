@@ -138,6 +138,7 @@ struct audio_config {
     wstring out;
     bool signal = false, mute = false;
     HWND notify = nullptr;
+    ui_wake *wake = nullptr;
 };
 
 class audio_engine {
@@ -256,6 +257,8 @@ class audio_engine {
                     if (v > stats.level[ch].load(std::memory_order_relaxed))
                         stats.level[ch].store(v, std::memory_order_relaxed);
                 }
+                if (cfg.wake && std::max(peaks.l, peaks.r) > .001f)
+                    cfg.wake->signal();
                 stats.samples += n;
                 check(capture->ReleaseBuffer(n));
             }
@@ -273,6 +276,8 @@ class audio_engine {
         stats.stamps.written = out.size;
         check(out.client->Start());
         stats.running = true;
+        if (cfg.wake)
+            cfg.wake->signal();
         double start = now();
         HANDLE events[] = {stop.h, out.ready.h, in.ready.h, source.ready.h};
         for (;;) {
