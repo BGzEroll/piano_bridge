@@ -12,6 +12,14 @@ struct stream{
  UINT64 frequency{};
  REFERENCE_TIME latency{};
  bool small=false;
+ UINT64 first_pos=0,first_time=0;
+ double ppm=0;
+ void measure(){
+ UINT64 pos,stamp;
+ if(!frequency||clock->GetPosition(&pos,&stamp)!=S_OK||!pos)return;
+ if(!first_time){first_time=stamp;first_pos=pos;}
+ if(stamp>first_time+10000000)ppm=((pos-first_pos)*1e7/frequency/(stamp-first_time)-1)*1e6;
+ }
  unsigned rate()const{return fmt.w->nSamplesPerSec;}
  double ms(double n)const{return 1000*n/rate();}
  void open(const wstring& id,bool loop,bool fast){
@@ -72,9 +80,11 @@ struct audio_stats{
  double energy=0,seconds=0;
  uint64_t samples=0;
  bool mmcss=false;
+ double in_ppm=0,out_ppm=0;
  void report(FILE* f){
  fprintf(f,"%s -> %s mmcss=%d hr=%08lx time=%.2fs\n",utf8(input).c_str(),utf8(output).c_str(),mmcss,error.load(),seconds);
  fprintf(f,"samples=%llu rms=%.7f under=%d over=%d discontinuity=%d empty_render=%d correction=%.2fppm\n",(unsigned long long)samples,samples?sqrt(energy/samples):0,under.load(),over.load(),gap.load(),late.load(),ppm.load());
+ fprintf(f,"audio_clock_ppm=%.2f/%.2f\n",in_ppm,out_ppm);
  interval.print(f,"wake");work.print(f,"work");occupancy.print(f,"post_queue");age.print(f,"packet_age");padding.print(f,"padding");delay.print(f,"capture_to_render_queue");
  }
 };
@@ -110,7 +120,8 @@ class audio_engine{
  auto details=[](stream& s){return L" buf="+std::to_wstring(s.size)+L" latency_us="+std::to_wstring(s.latency/10)+L" clock="+std::to_wstring(s.frequency);};
  if(cfg.signal){stats.input+=details(in);stats.output+=details(out);}
  resampler ring(in.rate(),out.rate(),cfg.reserve);
- double last_packet=0,packet_time=0,last_wake=0,phase=0;
+ double last_packet=0,last_wake=0,phase=0,next_clock=0;
+ UINT32 packet_size=0;
  bool active=false;
  auto generate=[&](){
  UINT32 pad;check(source.client->GetCurrentPadding(&pad));auto n=source.size-pad;
@@ -124,12 +135,12 @@ class audio_engine{
  };
  auto drain=[&](){
  while(true){
- BYTE* p;UINT32 n;DWORD flags;UINT64 stamp=0;
- auto hr=capture->GetBuffer(&p,&n,&flags,nullptr,&stamp);
+ BYTE* p;UINT32 n;DWORD flags;
+ auto hr=capture->GetBuffer(&p,&n,&flags,nullptr,nullptr);
  if(hr==AUDCLNT_S_BUFFER_EMPTY)return;
  check(hr);
  last_packet=now();
- packet_time=flags&AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR?0:stamp/1e4;
+ packet_size=n;
  if(active&&(flags&AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY))++stats.gap;
  ring.push(n,[&](int i){
  frame x=flags&AUDCLNT_BUFFERFLAGS_SILENT?frame{}:in.decode(p+i*in.fmt.w->nBlockAlign);
@@ -174,13 +185,18 @@ class audio_engine{
  active=true;stats.queue=ring.queued_ms();stats.occupancy.add(stats.queue);
  stats.ppm=ring.ppm;stats.ratio=ring.ratio();
  stats.padding.add(out.ms(pad));
- if(packet_time){
+ if(packet_size){
  
  stats.age.add(t-last_packet);
- // Packet QPC marks its first frame. Reference the actual read cursor.
- double latency=t-last_packet+before-in.ms(in.period)+out.ms(pad);
+ // Software estimate: time since packet delivery plus offset of
+ // the first rendered frame in the FIFO and existing render padding.
+ double latency=std::max(0.,t-last_packet)+before-in.ms(packet_size)+out.ms(pad);
  stats.estimate=latency;stats.delay.add(latency);
  }
+ }
+ if(t>=next_clock){
+ in.measure();out.measure();next_clock=t+1000;
+ stats.in_ppm=in.ppm;stats.out_ppm=out.ppm;
  }
  stats.work.add(now()-t);
  }

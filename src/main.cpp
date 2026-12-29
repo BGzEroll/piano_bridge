@@ -1,3 +1,4 @@
+#include "ui.hpp"
 #include "audio.hpp"
 #include "midi.hpp"
 #include <psapi.h>
@@ -21,6 +22,7 @@ static int cli(int n,LPWSTR* args,FILE* log){
  if(i<0||j<0||i>=int(list.size())||j>=int(list.size())||!list[i].playback||!list[j].playback||i==j)return 2;
  double start=now(),base=cpu();
  audio_config cfg{list[i],list[j].id,bool(_wtoi(args[6])),_wtof(args[5]),true};
+ if(cfg.reserve<0||!std::isfinite(cfg.reserve)||cfg.reserve>1000||_wtoi(args[4])<=0)return 2;
  audio_engine audio(cfg,.001f);
  Sleep(1000*_wtoi(args[4]));audio.finish();audio.stats.report(log);
  PROCESS_MEMORY_COUNTERS pm{};GetProcessMemoryInfo(GetCurrentProcess(),&pm,sizeof pm);
@@ -32,6 +34,7 @@ static int cli(int n,LPWSTR* args,FILE* log){
 int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int){
  int n;auto args=CommandLineToArgvW(GetCommandLineW(),&n);
  apartment com;
+if(n==1){LocalFree(args);window app;return app.run();}
  if(n<3)return 2;
  auto log=_wfopen(args[n-1],L"wb");if(!log)return 2;
  int result=1;try{result=cli(n,args,log);}catch(HRESULT hr){fprintf(log,"error=%08lx",hr);}
