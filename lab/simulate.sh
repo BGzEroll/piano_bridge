@@ -16,4 +16,10 @@ for spec in "48000 48 480" "48000 480 480" "48000 480 48" "44100 132 480" "96000
 done
 wait
 cat build-lab/hour-* >> lab/derived/hour.csv
+head -1 lab/derived/simulation.csv > lab/derived/gentle.csv
+for spec in "48000 48 480" "48000 480 480" "48000 480 48" "44100 132 480" "96000 192 480";do
+ (for d in -300 300;do build-lab/sim 3600 $spec $d 4;done) > "build-lab/gentle-$spec" &
+done
+wait
+cat build-lab/gentle-* >> lab/derived/gentle.csv
 

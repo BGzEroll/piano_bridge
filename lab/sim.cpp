@@ -10,7 +10,7 @@ void run(config c,const char* path=nullptr){
  double packet=1000.*c.i/c.in,period=1000.*c.o/c.out;
  double reserve=c.mode==0?1.5:1.3,advance=c.mode==0?.55*min(packet,period):.85*period;
  double window=c.mode==0?.72:.89;
- if(c.mode==3&&period<4){advance=.55*min(packet,period);reserve=1.5;window=.72;}
+ if(c.mode>=3&&period<4){advance=.55*min(packet,period);reserve=1.5;window=.72;}
  if(c.mode==2){advance=1.09*period;reserve=.45;window=.95;}
  resampler ring(c.in,c.out,reserve);
  vector<double> inputs,outputs;
@@ -50,9 +50,9 @@ void run(config c,const char* path=nullptr){
  if(firstok>=0&&!ok){misses++;failtime=t;}
  if(ok&&firstok<0)firstok=t;
  if(ok&&failtime>=0){recovered=max(recovered,t-failtime);failtime=-1;}
- if(c.mode==1||c.mode==3){
+ if(c.mode==1||c.mode>=3){
  if((!ok&&firstok>=0)||(until-t>.80*period&&t-last_issue>1000)){
- last_issue=t;backoff=min(advance,backoff+min(1.,.12*period));changes++;
+ last_issue=t;backoff=min(advance,backoff+(c.mode==4&&ok?.15:min(1.,.12*period)));changes++;
  }else if(t-last_issue>30000)backoff=max(0.,backoff-.00002*period);
  }
  if(ok&&t>(path?outputs.front()+300:5000)){
@@ -70,7 +70,7 @@ int main(int argc,char**argv){
  if(argc<2)return 2;
  double s=atof(argv[1]);
  if(argc==7){run({atoi(argv[2]),48000,atoi(argv[3]),atoi(argv[4]),atoi(argv[5]),atoi(argv[6]),s});return 0;}
- for(int mode:{0,1,2,3}){
+ for(int mode:{0,1,2,3,4}){
  if(argc==2){
  for(int d:{-300,300}){
  for(int i:{1,2,3,5,10})for(int o:{1,2,3,5,10})run({48000,48000,i*48,o*48,d,mode,s});
