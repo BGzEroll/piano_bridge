@@ -1,409 +1,525 @@
 #pragma once
 #include "audio.hpp"
 #include "midi.hpp"
-#include <commctrl.h>
+#include "canvas.hpp"
 #include <memory>
-#include <map>
+#include <dbt.h>
 
-struct settings {
-    wstring path;
-    std::map<wstring, wstring> values;
-    settings() {
-        wchar_t exe[MAX_PATH];
-        GetModuleFileNameW(nullptr, exe, MAX_PATH);
-        path = wstring(exe).substr(0, wstring(exe).find_last_of(L"\\/") + 1) + L"config.ini";
-        if (auto f = _wfopen(path.c_str(), L"rb")) {
-            char line[8192];
-            while (fgets(line, sizeof line, f)) {
-                int bytes = strlen(line);
-                wstring s(MultiByteToWideChar(CP_UTF8, 0, line, bytes, nullptr, 0), 0);
-                MultiByteToWideChar(CP_UTF8, 0, line, bytes, s.data(), s.size());
-                auto split = s.find(L'=');
-                if (split != wstring::npos)
-                    values[s.substr(0, split)] = s.substr(split + 1, s.find_first_of(L"\r\n") - split - 1);
-            }
-            fclose(f);
-        }
+struct changes final : IMMNotificationClient {
+    std::atomic<ULONG> refs{1};
+    HWND window;
+    explicit changes(HWND h) : window(h) {}
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++refs; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        auto n = --refs;
+        if (!n)
+            delete this;
+        return n;
     }
-    void save() {
-        if (auto f = _wfopen(path.c_str(), L"wb")) {
-            for (auto &[key, value] : values)
-                fprintf(f, "%s\n", utf8(key + L"=" + value).c_str());
-            fclose(f);
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void **p) override {
+        if (id != __uuidof(IUnknown) && id != __uuidof(IMMNotificationClient)) {
+            *p = nullptr;
+            return E_NOINTERFACE;
         }
+        *p = static_cast<IMMNotificationClient *>(this);
+        AddRef();
+        return S_OK;
     }
+    HRESULT notify() {
+        PostMessage(window, WM_APP + 2, 0, 0);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE OnDefaultDeviceChanged(EDataFlow f, ERole r, LPCWSTR) override {
+        return f == eRender && r == eMultimedia ? notify() : S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE OnDeviceStateChanged(LPCWSTR, DWORD) override { return notify(); }
+    HRESULT STDMETHODCALLTYPE OnDeviceAdded(LPCWSTR) override { return notify(); }
+    HRESULT STDMETHODCALLTYPE OnDeviceRemoved(LPCWSTR) override { return notify(); }
+    HRESULT STDMETHODCALLTYPE OnPropertyValueChanged(LPCWSTR, const PROPERTYKEY) override { return S_OK; }
 };
 
-class window {
-    HWND win{}, ain{}, aout{}, mode{}, volume{}, level{}, audio_button{}, audio_info{}, metrics{};
-    HWND minput{}, targets{}, midi_button{}, midi_info{};
-    HFONT body{}, heading{}, brand{};
-    HBRUSH white = CreateSolidBrush(RGB(255, 255, 255));
+class window : canvas {
+    HWND win{};
     NOTIFYICONDATAW tray{};
-    settings config;
-    auto &value(const wchar_t *k) { return config.values[k]; }
-    vector<endpoint> endpoints;
-    vector<wstring> sources, sinks;
+    ComPtr<IMMDeviceEnumerator> monitor;
+    ComPtr<changes> listener;
     std::unique_ptr<audio_engine> audio;
-    std::unique_ptr<midi_router> midi;
-    bool want_audio = false, want_midi = false;
-    int dpi = 96;
-    int px(int x) const { return MulDiv(x, dpi, 96); }
-    static constexpr UINT tray_message = WM_APP + 1;
-    static constexpr int audio_id = 100, midi_id = 101, exit_id = 102, refresh_id = 103, show_id = 104;
-    HFONT font(int size, int weight) {
-        return CreateFontW(-px(size), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0,
-                           L"Microsoft YaHei UI");
+    std::unique_ptr<midi_monitor> midi;
+    vector<endpoint> inputs;
+    vector<wstring> names[2];
+    wstring selected_id[2], output, config_path;
+    int selected[2]{}, menu = -1, hover = -1, focus = -1, cursor = 0, scroll = 0;
+    float levels[2]{}, peaks[2]{}, strength = 0, pressure = 0;
+    std::array<float, 88> notes{};
+    int velocity = 0, pedal = 0;
+    bool tracking = false, connected = false;
+    static constexpr int width = 752, height = 388;
+    static constexpr int top(int i) { return 106 + i * 101; }
+    void config(bool save) {
+        if (save) {
+            if (auto f = _wfopen(config_path.c_str(), L"wb")) {
+                fprintf(f, "capture=%s\nsource=%s\n", utf8(selected_id[0]).c_str(),
+                        utf8(selected_id[1]).c_str());
+                fclose(f);
+            }
+            return;
+        }
+        wchar_t path[MAX_PATH];
+        GetModuleFileNameW(nullptr, path, MAX_PATH);
+        config_path = wstring(path).substr(0, wstring(path).find_last_of(L"\\/") + 1) + L"config.ini";
+        if (auto f = _wfopen(config_path.c_str(), L"rb")) {
+            std::map<wstring, wstring> values;
+            char line[4096];
+            while (fgets(line, sizeof line, f)) {
+                int bytes = strcspn(line, "\r\n");
+                wstring s(bytes, 0);
+                s.resize(MultiByteToWideChar(CP_UTF8, 0, line, bytes, s.data(), bytes));
+                auto sep = s.find(L'=');
+                if (sep != wstring::npos)
+                    values[s.substr(0, sep)] = s.substr(sep + 1);
+            }
+            fclose(f);
+            if (values[L"audio"] != L"0")
+                selected_id[0] = values[L"capture"];
+            if (values[L"midi"] != L"0")
+                selected_id[1] = values[L"source"];
+        }
     }
-    HWND control(const wchar_t *type, const wchar_t *text, DWORD style, int x, int y, int w, int h,
-                 int id = 0, HFONT face = nullptr) {
-        HWND child = CreateWindowW(type, text, WS_CHILD | WS_VISIBLE | style, px(x), px(y), px(w), px(h), win,
-                                   (HMENU)INT_PTR(id), nullptr, nullptr);
-        SendMessage(child, WM_SETFONT, WPARAM(face ? face : body), FALSE);
-        return child;
+    void paint_later() { InvalidateRect(win, nullptr, FALSE); }
+    void appearance() {
+        DWORD light = 1, size = sizeof(light);
+        RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                     L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &size);
+        BOOL dark = !light;
+        theme(dark);
+        DwmSetWindowAttribute(win, 20, &dark, sizeof dark);
+        paint_later();
     }
-    HWND label(const wchar_t *text, int x, int y, int width, int height = 24, HFONT face = nullptr) {
-        return control(L"STATIC", text, SS_NOPREFIX, x, y, width, height, 0, face);
-    }
-    HWND combo(int x, int y, int width) {
-        return control(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, x, y, width, 320);
-    }
-    static int selected(HWND h) { return SendMessage(h, CB_GETCURSEL, 0, 0); }
-    static void choose(HWND h, int i) { SendMessage(h, CB_SETCURSEL, i, 0); }
-    static int add(HWND h, const wstring &s) { return SendMessage(h, CB_ADDSTRING, 0, LPARAM(s.c_str())); }
-    static void show(HWND h, const wstring &s) {
-        wchar_t old[1024];
-        GetWindowTextW(h, old, 1024);
-        if (s != old)
-            SetWindowTextW(h, s.c_str());
-    }
-    int gain() { return SendMessage(volume, TBM_GETPOS, 0, 0); }
-    void update_gain() {
-        show(level, std::to_wstring(gain()) + L"%");
-        if (audio)
-            audio->gain = gain() * .01f;
-    }
-    void init() {
-        dpi = GetDpiForWindow(win);
-        body = font(14, 400);
-        heading = font(17, 600);
-        brand = font(24, 700);
-        RECT r{0, 0, px(660), px(654)};
-        AdjustWindowRectExForDpi(&r, GetWindowLong(win, GWL_STYLE), FALSE, 0, dpi);
-        SetWindowPos(win, nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER);
-        label(L"PianoBridge", 26, 15, 268, 38, brand);
-        control(L"BUTTON", L"刷新设备", BS_PUSHBUTTON | WS_TABSTOP, 448, 18, 94, 30, refresh_id);
-        control(L"BUTTON", L"退出", BS_PUSHBUTTON | WS_TABSTOP, 550, 18, 84, 30, exit_id);
-        label(L"音频桥接", 26, 74, 170, 26, heading);
-        audio_button =
-            control(L"BUTTON", L"启动音频", BS_DEFPUSHBUTTON | WS_TABSTOP, 514, 69, 120, 34, audio_id);
-        label(L"输入", 26, 116, 60);
-        ain = combo(94, 112, 540);
-        label(L"输出", 26, 156, 60);
-        aout = combo(94, 152, 540);
-        label(L"缓冲", 26, 196, 60);
-        mode = combo(94, 192, 206);
-        for (auto text :
-             {L"自动低延迟  ·  2 ms", L"实验低余量  ·  1.2 ms", L"高余量  ·  5 ms", L"系统默认周期 / 满缓冲"})
-            add(mode, text);
-        choose(mode, std::clamp(_wtoi(value(L"mode").c_str()), 0, 3));
-        label(L"音量", 322, 196, 48);
-        volume = control(TRACKBAR_CLASSW, L"", TBS_NOTICKS | WS_TABSTOP, 369, 192, 208, 30);
-        SendMessage(volume, TBM_SETRANGE, FALSE, MAKELONG(0, 100));
-        SendMessage(volume, TBM_SETPOS, TRUE, value(L"gain").empty() ? 100 : _wtoi(value(L"gain").c_str()));
-        level = label(L"", 583, 196, 51);
-        update_gain();
-        audio_info = label(L"请选择录音端点。回环输入仅用于转接其他播放设备。", 26, 238, 608, 48);
-        metrics = label(L"等待音频流", 26, 291, 608, 52);
-        label(L"MIDI 路由", 26, 371, 200, 28, heading);
-        midi_button =
-            control(L"BUTTON", L"启动 MIDI", BS_PUSHBUTTON | WS_TABSTOP, 514, 365, 120, 34, midi_id);
-        label(L"输入", 26, 413, 60);
-        minput = combo(94, 409, 540);
-        label(L"输出", 26, 453, 60);
-        targets = control(L"LISTBOX", L"",
-                          LBS_MULTIPLESEL | LBS_NOINTEGRALHEIGHT | WS_BORDER | WS_VSCROLL | WS_TABSTOP, 94,
-                          449, 540, 75);
-        label(L"单击可多选，再次单击取消。留空时仅监测输入。", 94, 529, 540);
-        midi_info = label(L"等待 MIDI 消息", 26, 560, 608, 50);
-        label(L"关闭窗口后继续在托盘运行。双击托盘图标返回。", 26, 620, 608);
-        tray.cbSize = sizeof tray;
-        tray.hWnd = win;
-        tray.uID = 1;
-        tray.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
-        tray.hIcon = LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1));
-        tray.uCallbackMessage = tray_message;
-        wcscpy(tray.szTip, L"PianoBridge");
-        Shell_NotifyIconW(NIM_ADD, &tray);
-        want_audio = value(L"audio") == L"1";
-        want_midi = value(L"midi") == L"1";
-        refresh();
-        SetTimer(win, 1, 200, nullptr);
-        SetTimer(win, 2, 3000, nullptr);
-    }
-    void remember() {
-        int i = selected(ain), j = selected(aout);
-        if (i >= 0)
-            value(L"capture") = endpoints[i].id;
-        if (j >= 0)
-            value(L"render") = j ? endpoints[SendMessage(aout, CB_GETITEMDATA, j, 0)].id : L"";
-        value(L"mode") = std::to_wstring(selected(mode));
-        value(L"gain") = std::to_wstring(gain());
-        if (selected(minput) >= 0)
-            value(L"source") = sources[selected(minput)];
-        wstring names;
-        for (int k = 0; k < int(sinks.size()); k++)
-            if (SendMessage(targets, LB_GETSEL, k, 0) > 0)
-                names += sinks[k] + L"|";
-        if (!want_midi || midi)
-            value(L"targets") = names;
-        value(L"audio") = want_audio ? L"1" : L"0";
-        value(L"midi") = want_midi ? L"1" : L"0";
+    void animation() {
+        KillTimer(win, 1);
+        if (IsWindowVisible(win) && (audio || midi))
+            SetTimer(win, 1, 33, nullptr);
     }
     void refresh() {
-        endpoints = devices();
-        sources = midi_names(false);
-        sinks = midi_names(true);
-        for (HWND h : {ain, aout, minput})
-            SendMessage(h, CB_RESETCONTENT, 0, 0);
-        SendMessage(targets, LB_RESETCONTENT, 0, 0);
-        add(aout, L"跟随系统默认输出");
-        if (value(L"render").empty())
-            choose(aout, 0);
-        for (int i = 0; i < int(endpoints.size()); i++) {
-            auto &d = endpoints[i];
-            add(ain, (d.playback ? L"[回环]  " : L"") + d.name);
-            if (d.id == value(L"capture") || (value(L"capture").empty() && !d.playback && selected(ain) < 0))
-                choose(ain, i);
-            if (d.playback) {
-                int j = add(aout, d.name);
-                SendMessage(aout, CB_SETITEMDATA, j, i);
-                if (d.id == value(L"render"))
-                    choose(aout, j);
-            }
+        menu = -1;
+        auto endpoint_list = devices();
+        auto midi_list = midi_names();
+        auto dest = default_out();
+        names[0] = {L"关闭"};
+        names[1] = {L"关闭"};
+        selected[0] = selected[1] = 0;
+        std::erase_if(endpoint_list,
+                      [&](const endpoint &d) { return d.id == dest && d.id != selected_id[0]; });
+        for (auto &d : endpoint_list) {
+            names[0].push_back((d.playback ? L"回环 · " : L"") + d.name);
+            if (d.id == selected_id[0])
+                selected[0] = names[0].size() - 1;
         }
-        for (auto &s : sources) {
-            int i = add(minput, s);
-            if (s == value(L"source") || (value(L"source").empty() && !i))
-                choose(minput, i);
+        for (auto &name : midi_list) {
+            names[1].push_back(name);
+            if (name == selected_id[1])
+                selected[1] = names[1].size() - 1;
         }
-        for (auto &name : sinks) {
-            int k = SendMessage(targets, LB_ADDSTRING, 0, LPARAM(name.c_str()));
-            if ((L"|" + value(L"targets")).find(L"|" + name + L"|") != wstring::npos)
-                SendMessage(targets, LB_SETSEL, TRUE, k);
+        inputs = std::move(endpoint_list);
+        if (!selected[0] || output != dest || dest == selected_id[0] || (audio && audio->stats.error)) {
+            audio.reset();
+            connected = false;
         }
-        if (want_audio && !audio)
-            start_audio();
-        if (want_midi && !midi)
-            start_midi();
-        buttons();
-    }
-    void buttons() {
-        for (auto h : {ain, aout, mode})
-            EnableWindow(h, !want_audio);
-        for (auto h : {minput, targets})
-            EnableWindow(h, !want_midi);
-        show(audio_button, want_audio ? L"停止音频" : L"启动音频");
-        show(midi_button, want_midi ? L"停止 MIDI" : L"启动 MIDI");
-    }
-    wstring active_out;
-    void start_audio() {
-        if (selected(ain) < 0 || selected(aout) < 0) {
-            show(audio_info, L"等待已选音频设备连接");
-            return;
+        output = dest;
+        if (!audio && selected[0] && !dest.empty() && dest != selected_id[0]) {
+            audio = std::make_unique<audio_engine>(
+                audio_config{inputs[selected[0] - 1], dest, false, false, win});
         }
-        active_out = value(L"render").empty() ? default_out() : value(L"render");
-        if (active_out.empty()) {
-            show(audio_info, L"未找到播放设备");
-            return;
-        }
-        auto &in = endpoints[selected(ain)];
-        if (in.id == active_out) {
-            want_audio = false;
-            show(audio_info, L"回环输入与播放输出相同，已阻止反馈。");
-            return;
-        }
-        int m = selected(mode);
-        audio = std::make_unique<audio_engine>(audio_config{in, active_out, m != 3,
-                                                            m == 1   ? 1.2
-                                                            : m == 2 ? 5.
-                                                                     : 2.},
-                                               gain() * .01f);
-        show(audio_info, L"正在连接音频端点…");
-    }
-    void start_midi() {
-        vector<UINT> out;
-        for (UINT i = 0; i < sinks.size(); i++)
-            if (SendMessage(targets, LB_GETSEL, i, 0) > 0)
-                out.push_back(i);
-        auto &names = value(L"targets");
-        if (selected(minput) < 0 || out.size() != size_t(std::count(names.begin(), names.end(), L'|'))) {
-            show(midi_info, L"等待已选 MIDI 端口连接");
-            return;
-        }
-        midi = std::make_unique<midi_router>();
-        try {
-            midi->start(selected(minput), out);
-        } catch (MMRESULT code) {
+        if (!selected[1])
             midi.reset();
-            show(midi_info, L"WinMM 无法打开端口，错误码 " + std::to_wstring(code));
+        if (!midi && selected[1]) {
+            auto m = std::make_unique<midi_monitor>();
+            if (!m->open(selected[1] - 1))
+                midi = std::move(m);
         }
+        if (!midi) {
+            notes.fill(0);
+            velocity = pedal = 0;
+            strength = pressure = 0;
+        }
+        if (!audio) {
+            levels[0] = levels[1] = peaks[0] = peaks[1] = 0;
+        }
+        animation();
+        paint_later();
+    }
+    void choose(int index) {
+        int which = menu;
+        menu = -1;
+        if (!which) {
+            audio.reset();
+            connected = false;
+            selected_id[0] = index ? inputs[index - 1].id : L"";
+        } else {
+            midi.reset();
+            selected_id[1] = index ? names[1][index] : L"";
+        }
+        config(true);
+        refresh();
     }
     void tick() {
-        wchar_t s[512];
+        bool dirty = false;
         if (audio) {
             auto &a = audio->stats;
-            if (a.error) {
-                swprintf(s, 512, L"端点不可用，正在重试  ·  0x%08lX", a.error.load());
-                show(audio_info, s);
-                audio.reset();
-            } else if (a.running && IsWindowVisible(win)) {
-                show(audio_info, L"采集    " + a.input + L"\r\n播放    " + a.output);
-                swprintf(s, 512,
-                         L"软件估算 %.2f ms     队列 %.2f ms     时钟修正 %+.1f ppm     比率 %.6f\r\n时钟差 "
-                         L"%+.1f ppm    欠载 %d    溢出 %d    采集不连续 %d    播放迟到 %d",
-                         a.estimate.load(), a.queue.load(), a.ppm.load(), a.ratio.load(), a.clock_diff.load(),
-                         a.under.load(), a.over.load(), a.gap.load(), a.late.load());
-                show(metrics, s);
+
+            bool running = a.running.load();
+            if (connected != running) {
+                connected = running;
+                dirty = true;
+            }
+            for (int i = 0; i < 2; i++) {
+                float peak = a.level[i].exchange(0);
+                float v = std::clamp(1 + log10f(std::max(1e-4f, peak)) / 3, 0.f, 1.f);
+                float d = std::max(v, levels[i] - .036f), p = std::max(v, peaks[i] - .014f);
+                if (levels[i] != d || peaks[i] != p)
+                    dirty = true;
+                levels[i] = d;
+                peaks[i] = p;
             }
         }
-        if (midi && IsWindowVisible(win)) {
-            auto &m = *midi;
-            DWORD data = m.last, note = m.note;
-            swprintf(s, 512,
-                     L"%u 条    最近 %02lX %02lX %02lX    按下 %d    音符 %lu    力度 %lu    CC64 "
-                     L"%d\r\n时间戳 %lu ms    转发 %.3f ms    丢失 %u    错误 %u",
-                     m.count.load(), data & 255, (data >> 8) & 127, (data >> 16) & 127, m.keys.load(),
-                     (note >> 8) & 127, (note >> 16) & 127, m.sustain.load(), m.timestamp.load(),
-                     m.elapsed.load(), m.lost.load(), m.errors.load());
-            show(midi_info, s);
+        if (midi) {
+            auto animate = [&](float &current, float target) {
+                if (target == current)
+                    return;
+                current = fabsf(current - target) < .012f ? target : current + .42f * (target - current);
+                dirty = true;
+            };
+            for (int i = 0; i < 88; i++) {
+                int v = midi->keys[21 + i];
+                animate(notes[i], v ? .32f + .68f * v / 127.f : 0);
+            }
+            velocity = midi->velocity;
+            pedal = midi->pedal;
+            animate(strength, velocity / 127.f);
+            animate(pressure, pedal / 127.f);
         }
+        if (dirty)
+            paint_later();
     }
-    void reconnect() {
-        if (audio && value(L"render").empty() && active_out != default_out())
-            audio.reset();
-        if (midi && (midi_names(false) != sources || midi_names(true) != sinks))
-            midi.reset();
-        if ((want_audio && !audio) || (want_midi && !midi)) {
-            remember();
-            refresh();
+    void selector(int i) {
+        float y = top(i);
+        bool open = menu == i;
+        bool alive = i ? bool(midi) : connected;
+        text(i ? L"MIDI 输入" : L"音频输入", 28, y - 20, 118, 14, ink, true);
+        wstring status = alive                            ? L"监听中"
+                         : !selected[i]                   ? L"等待连接"
+                         : !i && selected_id[0] == output ? L"防止回送"
+                                                          : L"未连接";
+        color state = alive ? accent : amber;
+        if (!selected_id[i].empty()) {
+            dot(336 - status.size() * 12, y - 20, 3, state);
+            text(status, 269, y - 20, 77, 12, state, false, DWRITE_TEXT_ALIGNMENT_TRAILING);
         }
+        box(28, y, 318, 40, 8, open || focus == i ? accent : hover == i ? muted : line);
+        box(29, y + 1, 316, 38, 7, field);
+        text(!selected[i] && !selected_id[i].empty() ? L"设备已离线" : names[i][selected[i]], 41, y + 20, 265,
+             14, selected_id[i].empty() ? muted : ink);
+        int k = open ? -1 : 1;
+        line_to(318, y + 20 - 2 * k, 323, y + 20 + 3 * k, muted);
+        line_to(323, y + 20 + 3 * k, 328, y + 20 - 2 * k, muted);
     }
-    void command(int id) {
-        if (id == exit_id) {
+    void meters() {
+        for (int j = 0; j < 2; j++) {
+            float y = 95 + j * 24;
+            text(j ? L"R" : L"L", 382, y, 18, 12, muted, true);
+            for (int k = 0; k < 53; k++) {
+                float a = k / 53.f;
+                auto c = k >= 51 ? ColorF(0xef755b) : k >= 46 ? ColorF(0xe0b552) : accent;
+                box(404 + k * 6, y - 4, 4.5f, 8, 1,
+                    a < levels[j] || (peaks[j] > 0 && k == int(peaks[j] * 52)) ? c : track);
+            }
+        }
+        for (int i = 0; i <= 5; i++)
+            text(i == 5 ? L"0 dB" : L"−" + std::to_wstring(60 - i * 12), 387 + 62 * i, 140, 34, 11, muted,
+                 false, DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+    void controller(const wchar_t *label, float x, int value, float progress) {
+        text(label, x, 199, 96, 13, muted);
+        text(std::to_wstring(value), x + 101, 199, 51, 19, ink, true, DWRITE_TEXT_ALIGNMENT_TRAILING);
+        box(x, 226, 152, 6, 3, track);
+        if (progress > 0)
+            box(x, 226, 152 * progress, 6, 3, accent);
+    }
+    int rows() const { return std::min<int>(6, names[menu].size()); }
+    float menu_y() const { return std::min<float>(top(menu) + 46, height - rows() * 34 - 20); }
+    void popup() {
+        float y = menu_y();
+        int n = rows();
+        for (int j = 5; j > 0; --j)
+            box(28 - j, y - j + 3, 318 + j * 2, n * 34 + 10 + j * 2, 9 + j, ColorF(0, 0, 0, .035f));
+        box(28, y, 318, n * 34 + 10, 9, line);
+        box(29, y + 1, 316, n * 34 + 8, 8, field);
+        for (int j = 0; j < n; j++) {
+            int i = scroll + j;
+            float cy = y + 22 + j * 34;
+            if (i == cursor)
+                box(33, cy - 16, 308, 32, 6, hot);
+            bool chosen = i == selected[menu];
+            text(names[menu][i], 43, cy, 260, 13, chosen ? accent : ink, chosen);
+            if (chosen) {
+                line_to(317, cy, 321, cy + 4, accent, 1.8f);
+                line_to(321, cy + 4, 329, cy - 5, accent, 1.8f);
+            }
+        }
+        int count = names[menu].size();
+        if (n < count)
+            box(341, y + 5 + n * 34.f * scroll / count, 2, n * n * 34.f / count, 1, muted);
+    }
+    void draw() {
+        begin(win);
+        box(28, 17, 28, 28, 7, ink);
+        for (int i = 0; i < 3; i++)
+            box(34 + i * 6, 23, 4, 16, 1, i == 2 ? ColorF(0x39c8ab) : bg);
+        for (int i = 0; i < 2; i++)
+            box(37 + i * 6, 22, 4, 10, 1, ink);
+        text(L"PianoBridge", 66, 30, 220, 20, ink, true);
+        if (hover == 2 || hover == 3)
+            box(hover == 2 ? 658 : 700, 12, 36, 36, 7, hot);
+        line_to(670, 30, 682, 30, muted);
+        line_to(713, 25, 723, 35, muted);
+        line_to(723, 25, 713, 35, muted);
+        box(28, 59, 696, 1, 0, line);
+        box(28, 167, 696, 1, 0, line);
+        selector(0);
+        meters();
+        selector(1);
+        controller(L"力度", 382, velocity, strength);
+        controller(L"延音踏板", 572, pedal, pressure);
+        keyboard(notes);
+        if (menu >= 0)
+            popup();
+        end();
+    }
+
+    void open(int i) {
+        menu = i;
+        cursor = selected[i];
+        scroll = std::clamp(cursor - 2, 0, int(names[i].size()) - rows());
+        focus = i;
+        paint_later();
+    }
+    int hit(float x, float y) {
+        if (menu >= 0) {
+            if (x >= 28 && x < 346 && y >= menu_y() + 5 && y < menu_y() + 5 + 34 * rows())
+                return 4 + scroll + int((y - menu_y() - 5) / 34);
+            return -1;
+        }
+        if (y < 55 && x >= 655)
+            return x < 698 ? 2 : 3;
+        for (int i = 0; i < 2; i++)
+            if (x >= 28 && x <= 346 && y >= top(i) && y <= top(i) + 40)
+                return i;
+        return -1;
+    }
+    void hide() {
+        menu = -1;
+        ShowWindow(win, SW_HIDE);
+        animation();
+        reset();
+    }
+    void restore() {
+        ShowWindow(win, SW_SHOWNORMAL);
+        SetForegroundWindow(win);
+        animation();
+        paint_later();
+    }
+    void tray_menu() {
+        HMENU m = CreatePopupMenu();
+        AppendMenu(m, MF_STRING, 1, L"打开 PianoBridge");
+        AppendMenu(m, MF_STRING, 2, L"退出");
+        POINT pt;
+        GetCursorPos(&pt);
+        SetForegroundWindow(win);
+        int cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, win, nullptr);
+        DestroyMenu(m);
+        if (cmd == 1)
+            restore();
+        if (cmd == 2)
             DestroyWindow(win);
-            return;
-        }
-        if (id == show_id) {
-            ShowWindow(win, SW_RESTORE);
-            SetForegroundWindow(win);
-            return;
-        }
-        if (id != audio_id && id != midi_id && id != refresh_id)
-            return;
-        remember();
-        if (id == refresh_id) {
-            if (midi && (midi_names(false) != sources || midi_names(true) != sinks))
-                midi.reset();
-            refresh();
-        }
-        if (id == audio_id) {
-            want_audio = !want_audio;
-            if (want_audio)
-                start_audio();
-            else {
-                audio.reset();
-                show(audio_info, L"音频已停止");
-                show(metrics, L"");
-            }
-        }
-        if (id == midi_id) {
-            want_midi = !want_midi;
-            if (want_midi)
-                start_midi();
-            else {
-                midi.reset();
-                show(midi_info, L"MIDI 已停止");
-            }
-        }
-        buttons();
-        remember();
-        config.save();
+    }
+    void size_for(UINT dpi, int x, int y) {
+        scale = dpi / 96.f;
+        reset();
+        SetWindowPos(win, nullptr, x, y, lround(width * scale), lround(height * scale),
+                     SWP_NOZORDER | SWP_NOACTIVATE);
     }
     static LRESULT CALLBACK handler(HWND h, UINT msg, WPARAM w, LPARAM l) {
-        auto self = reinterpret_cast<window *>(GetWindowLongPtrW(h, GWLP_USERDATA));
+        auto self = (window *)GetWindowLongPtrW(h, GWLP_USERDATA);
         if (msg == WM_NCCREATE) {
-            self = static_cast<window *>(reinterpret_cast<CREATESTRUCT *>(l)->lpCreateParams);
+            self = (window *)((CREATESTRUCT *)l)->lpCreateParams;
             self->win = h;
             SetWindowLongPtrW(h, GWLP_USERDATA, LONG_PTR(self));
         }
         if (!self)
             return DefWindowProcW(h, msg, w, l);
-        static const UINT taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
-        if (msg == taskbar_created) {
+        static UINT taskbar = RegisterWindowMessageW(L"TaskbarCreated");
+        if (msg == taskbar) {
             Shell_NotifyIconW(NIM_ADD, &self->tray);
             return 0;
         }
         try {
             return self->handle(msg, w, l);
         } catch (HRESULT) {
-            show(self->audio_info, L"设备枚举失败，请刷新设备。");
+            if (msg == WM_CREATE)
+                return -1;
+            SetTimer(h, 2, 1200, nullptr);
             return 0;
         }
     }
     LRESULT handle(UINT msg, WPARAM w, LPARAM l) {
         switch (msg) {
-        case WM_CREATE:
+        case WM_CREATE: {
             init();
+            appearance();
+            config(false);
+            int corner = 2;
+            DwmSetWindowAttribute(win, 33, &corner, sizeof corner);
+            tray.cbSize = sizeof tray;
+            tray.hWnd = win;
+            tray.uID = 1;
+            tray.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+            tray.hIcon = LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(1));
+            tray.uCallbackMessage = WM_APP + 1;
+            wcscpy(tray.szTip, L"PianoBridge");
+            Shell_NotifyIconW(NIM_ADD, &tray);
+            monitor = enumerator();
+            listener.Attach(new changes(win));
+            check(monitor->RegisterEndpointNotificationCallback(listener.Get()));
+            refresh();
             return 0;
-        case WM_COMMAND:
-            command(LOWORD(w));
+        }
+        case WM_SETTINGCHANGE:
+        case WM_THEMECHANGED:
+            appearance();
             return 0;
-        case WM_HSCROLL:
-            update_gain();
+        case WM_DPICHANGED: {
+            auto p = (RECT *)l;
+            size_for(LOWORD(w), p->left, p->top);
             return 0;
+        }
+        case WM_ERASEBKGND:
+            return 1;
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            BeginPaint(win, &ps);
+            EndPaint(win, &ps);
+            if (IsWindowVisible(win))
+                draw();
+            return 0;
+        }
+        case WM_APP + 3:
+            SetTimer(win, 2, 1200, nullptr);
+            return 0;
+        case WM_APP + 2:
+            SetTimer(win, 2, 250, nullptr);
+            return 0;
+        case WM_DEVICECHANGE:
+            if (w == DBT_DEVNODES_CHANGED)
+                SetTimer(win, 2, 400, nullptr);
+            break;
         case WM_TIMER:
             if (w == 1)
                 tick();
-            else
-                reconnect();
-            return 0;
-        case WM_CTLCOLORSTATIC: {
-            auto dc = HDC(w);
-            SetTextColor(dc, RGB(29, 53, 68));
-            SetBkMode(dc, TRANSPARENT);
-            return LRESULT(white);
-        }
-        case WM_PAINT: {
-            PAINTSTRUCT p;
-            auto dc = BeginPaint(win, &p);
-            for (int y : {58, 353, 610}) {
-                RECT r{px(26), px(y), px(634), px(y + 1)};
-                FillRect(dc, &r, GetSysColorBrush(COLOR_3DFACE));
+            else {
+                KillTimer(win, 2);
+                refresh();
             }
-            EndPaint(win, &p);
+            return 0;
+        case WM_MOUSEMOVE:
+        case WM_LBUTTONDOWN: {
+            int item = hit(GET_X_LPARAM(l) / scale, GET_Y_LPARAM(l) / scale);
+            if (msg == WM_MOUSEMOVE) {
+                if (!tracking) {
+                    TRACKMOUSEEVENT data{sizeof data, TME_LEAVE, win, 0};
+                    TrackMouseEvent(&data);
+                    tracking = true;
+                }
+                if (item != hover) {
+                    hover = item;
+                    if (item >= 4)
+                        cursor = item - 4;
+                    paint_later();
+                }
+                SetCursor(LoadCursor(nullptr, item >= 0 ? IDC_HAND : IDC_ARROW));
+                return 0;
+            }
+            if (menu >= 0) {
+                if (item >= 4)
+                    choose(item - 4);
+                else {
+                    menu = -1;
+                    paint_later();
+                }
+            } else if (item == 2)
+                hide();
+            else if (item == 3)
+                DestroyWindow(win);
+            else if (item >= 0) {
+                refresh();
+                open(item);
+            } else if (GET_Y_LPARAM(l) < 55 * scale)
+                SendMessage(win, WM_NCLBUTTONDOWN, HTCAPTION, l);
             return 0;
         }
-        case tray_message:
-            if (l == WM_LBUTTONDBLCLK)
-                command(show_id);
-            if (l == WM_RBUTTONUP) {
-                HMENU menu = CreatePopupMenu();
-                AppendMenu(menu, MF_STRING, show_id, L"打开 PianoBridge");
-                AppendMenu(menu, MF_STRING, exit_id, L"退出");
-                POINT pt;
-                GetCursorPos(&pt);
-                SetForegroundWindow(win);
-                TrackPopupMenu(menu, TPM_RIGHTBUTTON, pt.x, pt.y, 0, win, nullptr);
-                DestroyMenu(menu);
+        case WM_MOUSELEAVE:
+            hover = -1;
+            tracking = false;
+            paint_later();
+            return 0;
+        case WM_MOUSEWHEEL:
+            if (menu >= 0) {
+                scroll = std::clamp(scroll + (GET_WHEEL_DELTA_WPARAM(w) < 0 ? 1 : -1), 0,
+                                    int(names[menu].size()) - rows());
+                paint_later();
             }
+            return 0;
+        case WM_KILLFOCUS:
+            menu = focus = -1;
+            paint_later();
+            return 0;
+        case WM_KEYDOWN:
+            if (w == VK_ESCAPE)
+                menu = focus = -1;
+            if (w == VK_TAB) {
+                menu = -1;
+                focus = focus == 0 ? 1 : 0;
+            }
+            if (w == VK_SPACE || w == VK_RETURN || w == VK_UP || w == VK_DOWN) {
+                if (menu < 0) {
+                    refresh();
+                    open(std::max(focus, 0));
+                } else if (w == VK_SPACE || w == VK_RETURN)
+                    choose(cursor);
+                else {
+                    cursor = std::clamp(cursor + (w == VK_DOWN ? 1 : -1), 0, int(names[menu].size()) - 1);
+                    scroll = std::clamp(scroll, cursor - rows() + 1, cursor);
+                }
+            }
+            paint_later();
+            return 0;
+        case WM_SYSCOMMAND:
+            if ((w & 0xfff0) == SC_MINIMIZE) {
+                hide();
+                return 0;
+            }
+            break;
+        case WM_APP + 1:
+            if (l == WM_LBUTTONUP)
+                restore();
+            if (l == WM_RBUTTONUP)
+                tray_menu();
             return 0;
         case WM_CLOSE:
-            ShowWindow(win, SW_HIDE);
+            DestroyWindow(win);
             return 0;
         case WM_DESTROY:
-            remember();
-            config.save();
+            if (monitor && listener)
+                monitor->UnregisterEndpointNotificationCallback(listener.Get());
             Shell_NotifyIconW(NIM_DELETE, &tray);
             PostQuitMessage(0);
             return 0;
@@ -413,30 +529,30 @@ class window {
 
   public:
     int run() {
-        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
-        InitCommonControls();
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         WNDCLASSW c{};
-        c.hInstance = GetModuleHandleW(nullptr);
+        c.hInstance = GetModuleHandle(nullptr);
         c.lpfnWndProc = handler;
         c.lpszClassName = L"PianoBridge";
-        c.hbrBackground = white;
         c.hCursor = LoadCursor(nullptr, IDC_ARROW);
         c.hIcon = LoadIcon(c.hInstance, MAKEINTRESOURCE(1));
-        RegisterClassW(&c);
-        if (!CreateWindowW(c.lpszClassName, L"PianoBridge",
-                           WS_OVERLAPPED | WS_CAPTION | WS_MINIMIZEBOX | WS_SYSMENU | WS_VISIBLE |
-                               WS_CLIPCHILDREN,
-                           CW_USEDEFAULT, CW_USEDEFAULT, 640, 640, nullptr, nullptr, c.hInstance, this))
+        RegisterClass(&c);
+        if (!CreateWindowEx(WS_EX_APPWINDOW, c.lpszClassName, L"PianoBridge",
+                            WS_POPUP | WS_MINIMIZEBOX | WS_SYSMENU, 0, 0, width, height, nullptr, nullptr,
+                            c.hInstance, this))
             return 1;
+        RECT r;
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, &r, 0);
+        auto dpi = GetDpiForWindow(win);
+        size_for(dpi, (r.left + r.right - MulDiv(width, dpi, 96)) / 2,
+                 (r.top + r.bottom - MulDiv(height, dpi, 96)) / 2);
+        ShowWindow(win, SW_SHOW);
+        animation();
         MSG msg;
-        while (GetMessage(&msg, nullptr, 0, 0) > 0)
-            if (!IsDialogMessageW(win, &msg)) {
-                TranslateMessage(&msg);
-                DispatchMessage(&msg);
-            }
-        for (auto obj : {body, heading, brand})
-            DeleteObject(obj);
-        DeleteObject(white);
+        while (GetMessage(&msg, nullptr, 0, 0) > 0) {
+            TranslateMessage(&msg);
+            DispatchMessage(&msg);
+        }
         return 0;
     }
 };
