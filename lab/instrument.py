@@ -86,5 +86,7 @@ patch('feed ? 4 : 3, events', 'opt.policy==3?2:(feed ? 4 : 3), events')
 patch('if (opt.adapt && (ring.under', 'if(opt.adapt && (ring.under')
 patch('waiting > period * .59', 'waiting > period * (opt.policy?.80:.59)')
 patch('trace.runtime=thread_ms();', 'trace.runtime=thread_ms(); trace.deadlines.push_back({ref,limit_time,pressure,predicted});')
+patch('double ref=t;', '''double ref=t;
+ if(opt.stall&&trace.render.size()>0&&trace.render.size()%opt.stall==0)Sleep(12);''')
 Path('build-lab/instrumented.hpp').write_text(s)
 

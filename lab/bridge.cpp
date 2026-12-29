@@ -1,5 +1,6 @@
 #include "instrumented.hpp"
 #include "pilot.hpp"
+#include "sampler.hpp"
 int main(int argc,char** argv){
  if(argc<9)return 2;
  apartment com;
@@ -7,11 +8,12 @@ int main(int argc,char** argv){
  opt.advance=atof(argv[3]);opt.deadline=atof(argv[4]);opt.reserve=atof(argv[5]);
  opt.adapt=atoi(argv[6]);opt.no_mmcss=atoi(argv[7]);
  if(argc>9)opt.policy=atoi(argv[9]);if(argc>10)opt.exclusive=atoi(argv[10]);
+ if(argc>11)opt.stall=atoi(argv[11]);
  auto d=devices().at(id);auto dest=default_out();
  if(d.id==dest||s<1)return 2;
  trace.init(s+2);int result=0;
  auto audio=std::make_unique<audio_engine>(audio_config{d,dest,false,!d.playback});
- Sleep(250);
+ Sleep(250);sampler sample;sample.start(trace.worker);
  try{
  if(d.playback&&pause>=0)pilot::run(d.id,dest,s,pause,audio.get());
  else Sleep(s*1000);

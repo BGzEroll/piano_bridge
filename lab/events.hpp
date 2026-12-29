@@ -2,7 +2,7 @@
 #include <psapi.h>
 struct experiment{
  double advance=-1,deadline=.72,reserve=1.5;
- int policy=0,exclusive=0;
+ int stall=0,policy=0,exclusive=0;
  bool adapt=true,no_mmcss=false;
 } opt;
 double thread_ms(){
@@ -13,7 +13,7 @@ struct logbook{
  HRESULT init_hr=0;
  struct prediction{double ref,deadline,pressure,next;}; vector<prediction> deadlines;
  double begin=0,cpu=0,runtime=0,in_rate=0,out_rate=0,in_period=0,out_period=0;
- DWORD worker{};
+ std::atomic<DWORD> worker{};
  struct packet{double arrival,qpc;UINT64 position,index;UINT32 n;DWORD flags,cpu;};
  struct signal{double t;DWORD kind,cpu;};
  struct block{double wake,last,before,release,end,expected,fill,remaining,ppm,backoff,advance,pos,qpc;UINT64 written,samples;UINT32 n,pad;int under,over,gap,late,ok,playing;DWORD cpu;};
