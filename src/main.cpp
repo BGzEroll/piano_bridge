@@ -12,22 +12,13 @@ static int cli(int n, LPWSTR *args, FILE *log) {
         probe(log);
         return 0;
     }
-    if (mode == L"--midi" && n >= 5) {
-        midi_router r;
-        vector<UINT> out;
-        for (int i = 4; i < n - 1; i++)
-            out.push_back(_wtoi(args[i]));
-        try {
-            r.start(_wtoi(args[2]), out);
-        } catch (MMRESULT code) {
-            fprintf(log, "WinMM %u\n", code);
-            return 1;
-        }
-        Sleep(1000 * _wtoi(args[3]));
-        r.finish();
-        r.report(log);
-        return r.errors || r.lost || r.backwards;
-    }
+    if(mode==L"--midi"&&n==5){
+ midi_monitor m;
+ if(auto r=m.open(_wtoi(args[2]))){fprintf(log,"WinMM %u\n",r);return 1;}
+ Sleep(1000*_wtoi(args[3]));
+ fprintf(log,"messages=%u last=%06lx timestamp=%lu errors=%u\n",m.messages.load(),m.last.load(),m.time.load(),m.errors.load());
+ return m.errors!=0;
+ }
     if ((mode == L"--bench" || mode == L"--monitor") && n == 8) {
         bool bench = mode == L"--bench";
         auto list = devices();
@@ -39,7 +30,7 @@ static int cli(int n, LPWSTR *args, FILE *log) {
         audio_config cfg{list[i], list[j].id, bool(_wtoi(args[6])), _wtof(args[5]), bench};
         if (cfg.reserve < 0 || !std::isfinite(cfg.reserve) || cfg.reserve > 1000 || _wtoi(args[4]) <= 0)
             return 2;
-        audio_engine audio(cfg, bench ? .001f : 0.f);
+        audio_engine audio(cfg, bench ? 1.f : 0.f);
         Sleep(1000 * _wtoi(args[4]));
         audio.finish();
         audio.stats.report(log);
