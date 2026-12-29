@@ -3,24 +3,22 @@
 #include <array>
 
 struct distribution {
-    // 10 us bins for timing, with an exact maximum beyond the last bin.
-    std::array<unsigned, 10001> bins{};
-    double sum = 0, maximum = 0;
+    // Signed 10 us bins: loopback packets can be delivered before their presentation time.
+    std::array<unsigned, 15001> bins{};
+    double sum = 0, maximum = -1e9;
     unsigned count = 0;
     void add(double x) {
-        if (x < 0)
-            return;
         ++count;
         sum += x;
         maximum = std::max(maximum, x);
-        ++bins[std::min(10000, int(x * 100 + .5))];
+        ++bins[std::clamp(int(x * 100 + 5000.5), 0, 15000)];
     }
     double percentile(double p) const {
         unsigned total = 0;
         for (unsigned i = 0; i < bins.size(); i++) {
             total += bins[i];
             if (total >= count * p)
-                return i * .01;
+                return i * .01 - 50;
         }
         return 100;
     }

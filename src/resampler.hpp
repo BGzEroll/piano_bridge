@@ -1,5 +1,6 @@
 #pragma once
 #include <vector>
+#include <xmmintrin.h>
 #include <cmath>
 #include <algorithm>
 #include <numbers>
@@ -25,9 +26,11 @@ class resampler {
   public:
     int under = 0, over = 0;
     double ppm = 0;
+    bool playing_now() const { return playing; }
+    bool short_block(int n) const { return playing && frames() < n * ratio() + half; }
     resampler(double in, double out, double reserve_ms)
-        : half(int(ceil(48 * std::max(1., in / out)))), taps(2 * half), table(taps * (phases + 1)), input(in),
-          output(out), target(reserve_ms * .001 * in + half), nominal(in / out) {
+        : half(2 * int(ceil(24 * std::max(1., in / out)))), taps(2 * half), table(taps * (phases + 1)),
+          input(in), output(out), target(reserve_ms * .001 * in + half), nominal(in / out) {
         int size = 1;
         while (size < in * .25 + target + taps)
             size *= 2;
@@ -70,8 +73,9 @@ class resampler {
     template <class Sink> bool pull(int n, double age_ms, double packet_ms, Sink put) {
         double needed = n * ratio();
         // Compensate the sawtooth in occupancy caused by discrete packet arrivals.
-        double goal = target + std::max(-target + half, (packet_ms - age_ms) * input * .001);
+        double goal = target + (packet_ms - age_ms) * input * .001;
         if (!playing) {
+            goal = std::max(goal, double(half));
             if (frames() < ceil(needed + goal))
                 return false;
             read = write - int64_t(ceil(needed + goal));
@@ -96,13 +100,17 @@ class resampler {
             auto h = table.data() + int(phase) * taps;
             float alpha = phase - int(phase);
             int start = int((read - half + 1) & mask);
-            frame y{};
-            for (int k = 0; k < taps; k++) {
-                auto x = ring[start + k];
-                float weight = h[k] + alpha * (h[k + taps] - h[k]);
-                y.l += x.l * weight;
-                y.r += x.r * weight;
+            __m128 a = _mm_setzero_ps(), b = a, z = _mm_set1_ps(alpha);
+            for (int k = 0; k < taps; k += 4) {
+                auto u = _mm_loadu_ps(h + k);
+                auto v = _mm_loadu_ps(h + taps + k);
+                auto w = _mm_add_ps(u, _mm_mul_ps(z, _mm_sub_ps(v, u)));
+                a = _mm_add_ps(a, _mm_mul_ps(_mm_unpacklo_ps(w, w), _mm_loadu_ps(&ring[start + k].l)));
+                b = _mm_add_ps(b, _mm_mul_ps(_mm_unpackhi_ps(w, w), _mm_loadu_ps(&ring[start + k + 2].l)));
             }
+            a = _mm_add_ps(a, b);
+            a = _mm_add_ps(a, _mm_movehl_ps(a, a));
+            frame y{_mm_cvtss_f32(a), _mm_cvtss_f32(_mm_shuffle_ps(a, a, 1))};
             put(i, y);
             fraction += step;
             int advance = int(fraction);
