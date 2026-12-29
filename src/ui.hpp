@@ -217,8 +217,8 @@ class window : canvas {
         }
         box(28, y, 318, 40, 8, open || focus == i ? accent : hover == i ? muted : line);
         box(29, y + 1, 316, 38, 7, field);
-        text(!selected[i] && !selected_id[i].empty() ? L"设备已离线" : names[i][selected[i]], 41, y + 20, 265,
-             14, selected_id[i].empty() ? muted : ink);
+        text(!selected[i] && !selected_id[i].empty() ? L"设备已离线" : names[i][selected[i]], 41, y + 20, 270,
+             names[i][selected[i]].size() > 36 ? 13 : 14, selected_id[i].empty() ? muted : ink);
         int k = open ? -1 : 1;
         line_to(318, y + 20 - 2 * k, 323, y + 20 + 3 * k, muted);
         line_to(323, y + 20 + 3 * k, 328, y + 20 - 2 * k, muted);
@@ -260,7 +260,7 @@ class window : canvas {
             if (i == cursor)
                 box(33, cy - 16, 308, 32, 6, hot);
             bool chosen = i == selected[menu];
-            text(names[menu][i], 43, cy, 260, 13, chosen ? accent : ink, chosen);
+            text(names[menu][i], 41, cy, 270, 13, chosen ? accent : ink, chosen);
             if (chosen) {
                 line_to(317, cy, 321, cy + 4, accent, 1.8f);
                 line_to(321, cy + 4, 329, cy - 5, accent, 1.8f);
