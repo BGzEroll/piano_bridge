@@ -11,7 +11,7 @@ trace.worker=GetCurrentThreadId();trace.begin=now();trace.cpu=thread_ms();
 trace.in_rate=in.rate();trace.out_rate=out.rate();trace.in_period=packet;trace.out_period=period;''')
 patch('stats.samples += n;', '''trace.input.push_back({last_packet,stamp*.0001,position,stats.samples,n,flags,GetCurrentProcessorNumber()});
 stats.samples+=n;''')
-patch('double t = now();','double t=now();trace.wake.push_back({t,which,GetCurrentProcessorNumber()});')
+patch('double t = now();\n            drain();','double t=now();trace.wake.push_back({t,which,GetCurrentProcessorNumber()});drain();')
 patch('cpu_wait = blocked;', 'cpu_wait=blocked;')
 patch('blocked += now() - before_wait;', 'blocked+=now()-before_wait;trace.wake.push_back({now(),res+10,GetCurrentProcessorNumber()});')
 patch('BYTE *buf;', 'double before=now(),fill=ring.frames();bool playing=ring.playing_now();BYTE *buf;')

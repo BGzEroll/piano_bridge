@@ -2,3 +2,4 @@
 /results/
 /release/
 config.ini
+__pycache__/
