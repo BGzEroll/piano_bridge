@@ -32,17 +32,19 @@ struct reg_event{KSPROPERTY prop;HANDLE event;};
 DWORD state(HANDLE pin,KSSTATE target){
  return prop(pin,KSPROPSETID_Connection,KSPROPERTY_CONNECTION_STATE,target,KSPROPERTY_TYPE_SET);
 }
-void attempt(HANDLE h,uint i,WORD ch,int hz,bool loop,int seconds){
- struct connection{KSPIN_CONNECT connect;KSDATAFORMAT_WAVEFORMATEX fmt;} req{};
+void attempt(HANDLE h,uint i,WORD ch,int hz,bool loop,int seconds,bool ext,DWORD access){
+ struct connection{KSPIN_CONNECT connect;struct{KSDATAFORMAT DataFormat;WAVEFORMATEXTENSIBLE ext;} fmt;} req{};
  auto& c=req.connect;
  c.Interface.Set=KSINTERFACESETID_Standard;c.Interface.Id=loop?KSINTERFACE_STANDARD_LOOPED_STREAMING:KSINTERFACE_STANDARD_STREAMING;
  c.Medium.Set=KSMEDIUMSETID_Standard;c.Medium.Id=KSMEDIUM_STANDARD_DEVIO;c.PinId=i;c.Priority.PriorityClass=KSPRIORITY_NORMAL;
  auto& fmt=req.fmt.DataFormat;
- fmt.FormatSize=sizeof req.fmt;fmt.SampleSize=ch*2;
+ fmt.FormatSize=sizeof(KSDATAFORMAT)+(ext?40:18);c.Priority.PrioritySubClass=1;fmt.SampleSize=ch*2;
  fmt.MajorFormat=KSDATAFORMAT_TYPE_AUDIO;fmt.SubFormat=KSDATAFORMAT_SUBTYPE_PCM;fmt.Specifier=KSDATAFORMAT_SPECIFIER_WAVEFORMATEX;
- req.fmt.WaveFormatEx={1,ch,DWORD(hz),DWORD(hz*ch*2),WORD(ch*2),16,0};
+ auto& ex=req.fmt.ext;
+ ex.Format={1,ch,DWORD(hz),DWORD(hz*ch*2),WORD(ch*2),16,0};
+ if(ext){ex.Format.wFormatTag=0xfffe;ex.Format.cbSize=22;ex.dwChannelMask=ch==1?4:3;ex.SubFormat=KSDATAFORMAT_SUBTYPE_PCM;ex.Samples.wValidBitsPerSample=16;}
  handle pin;
- auto rc=KsCreatePin(h,&c,GENERIC_READ|GENERIC_WRITE,&pin.h);
+ auto rc=KsCreatePin(h,&c,access,&pin.h);printf(" ext=%d access=%lx",ext,access);
  printf(" open ch=%u Hz=%d loop=%d result=%lu",ch,hz,loop,rc);
  if(rc){puts("");return;}
  auto p=pin.h;
@@ -120,7 +122,8 @@ int main(int argc,char** argv){
  }}
  puts("");
  if(int(j)==filter&&int(i)==pin&&flow==KSPIN_DATAFLOW_OUT&&comm!=KSPIN_COMMUNICATION_BRIDGE&&pcm&&!inst.CurrentCount){
- for(bool loop:{true,false})attempt(h.h,i,1,48000,loop,argc>3?atoi(argv[3]):2);
+ printf("sizes=%zu,%zu,%zu fmt=%lx,%lx,%lx\n",sizeof(KSPIN_CONNECT),sizeof(KSDATAFORMAT),sizeof(WAVEFORMATEXTENSIBLE),KSDATAFORMAT_TYPE_AUDIO.Data1,KSDATAFORMAT_SUBTYPE_PCM.Data1,KSDATAFORMAT_SPECIFIER_WAVEFORMATEX.Data1);
+for(bool loop:{true,false})for(WORD channels:{1,2})for(bool ext:{true,false})for(DWORD access:{GENERIC_READ,GENERIC_READ|GENERIC_WRITE})attempt(h.h,i,channels,48000,loop,argc>3?atoi(argv[3]):2,ext,access);
  }
  }
  }
