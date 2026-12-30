@@ -9,16 +9,15 @@ names={
  "source_hits":"id qpc arrival pos score flags","sink_hits":"id qpc arrival pos score flags",
  "emit":"id submit play late",
  "src":"arrival position qpc n flags","dst":"arrival position qpc n flags",
- "frames":"time num"}
+ "frames":"time num","post_hits":"id qpc arrival pos score flags"}
 def load(d,name):
     fields=names[name].split()
     p=Path(d)/(name+'.bin')
     if p.exists():
-        z=np.memmap(p,dtype='<f8',mode='r') if p.stat().st_size else np.array([])
+        z=np.memmap(p,dtype='<f8',mode='r') if p.stat().st_size else np.empty(0)
         z=z[:len(z)//len(fields)*len(fields)].reshape((-1,len(fields)))
     else:
-        src=Path(d)/name
-        z=np.concatenate([np.frombuffer(lzma.open(f,'rb').read(),'<f8').reshape((-1,len(fields))) for f in sorted(src.glob('*.xz'))])
+        raise FileNotFoundError(p)
     return NS(**dict(zip(fields,z.T)))
 def stat(x):
     x=x[np.isfinite(x)]
