@@ -39,7 +39,7 @@ s=s.replace('packets.push_back({at, pos, stamp, n, flags});','(input?rec.src:rec
 s=s.replace('codes[id].ref','codes[id%4].ref')
 a=s.index('    void save(');b=s.index('    stream src, a, b;',a)
 s=s[:a]+'''};
-void run(const wstring& id,const wstring& dest,atomic<bool>& done,atomic<bool>& primed){
+void run(const wstring& id,const wstring& dest,std::atomic<bool>& done,std::atomic<bool>& primed){
     apartment com;
 '''+s[b:]
 a=s.index('    vector<code> codes');b=s.index('    UINT64 written',a)
