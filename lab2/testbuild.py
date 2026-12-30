@@ -50,7 +50,7 @@ s=s.replace('auto &mark = codes.at(latest);','auto &mark=codes[latest%4];mark.in
 s=s.replace('            }\n            float x = k < length ? codes[latest].emit[k] * .00025f : 0.f;', '''                rec.emit.push_back({double(latest),mark.submit,mark.play,double(late)});
             }
             float x=(k<length?codes[latest%4].emit[k]*.00025f:0.f)+.00002f*float(sin((index%48000)*(2*3.141592653589793*997/48000)));''')
-a=s.index('    double t = now(), halt=')
+a=s.index('    double t = now(), halt =')
 s=s[:a]+'''    HANDLE ev[]={src.ready.h,a.ready.h,b.ready.h};
     double start=now();
     while(!done){
