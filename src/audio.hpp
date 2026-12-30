@@ -394,7 +394,7 @@ class audio_engine {
             last_wake = t;
             control.plan(t,predicted,out.ms(stats.stamps.written+n));
             double deadline=control.deadline;
-            auto prefill=[&](){return control.target+in.ms(packet_size)+control.input.epoch-control.ref;};
+            auto prefill=[&](){return control.target+in.ms(packet_size)+control.input.epoch-control.ref+out.ms(n)-period;};
             auto need_input=[&](){
                 return ring.short_block(n)||(!ring.playing_now()&&prefill()<out.ms(n)+control.fir);
             };

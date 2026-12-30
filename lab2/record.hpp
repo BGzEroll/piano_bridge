@@ -39,6 +39,16 @@ struct telemetry{
  logpipe<37,16384> output{"blocks.bin"};
  logpipe<5> src{"src.bin"},dst{"dst.bin"};
  logpipe<6> source_hits{"source_hits.bin"},sink_hits{"sink_hits.bin"};
+ logpipe<6> post_hits{"post_hits.bin"};
+ struct tap{double expected;uint64_t pos;unsigned n;float data[2048];};
+ vector<tap> transient=vector<tap>(256);
+ atomic<uint64_t> produce{},consume{},tap_loss{};
+ tap* begin_block(unsigned n){
+    if(!opts_record||n>2048)return nullptr;
+    if(produce-consume>=transient.size()){++tap_loss;return nullptr;}
+    auto& v=transient[produce%transient.size()];v.n=n;return &v;
+ }
+ bool opts_record=false;
  logpipe<4> emit{"emit.bin"};
  logpipe<2> ui{"frames.bin"};
  atomic<double> t0{};
@@ -64,8 +74,8 @@ struct telemetry{
         auto proc=GetCurrentProcess();PROCESS_MEMORY_COUNTERS_EX pm{};DWORD count=0;GetProcessHandleCount(proc,&count);
         GetProcessMemoryInfo(proc,(PROCESS_MEMORY_COUNTERS*)&pm,sizeof pm);
         auto write=[&](auto& pipe){if(last)pipe.close();else pipe.save();};
-        write(packets);write(wake);write(output);write(src);write(dst);write(source_hits);write(sink_hits);write(emit);write(ui);
-        loss=packets.lost+wake.lost+output.lost+src.lost+dst.lost+source_hits.lost+sink_hits.lost+emit.lost+ui.lost;
+        write(packets);write(wake);write(output);write(src);write(dst);write(source_hits);write(sink_hits);write(post_hits);write(emit);write(ui);
+        loss=tap_loss+post_hits.lost+packets.lost+wake.lost+output.lost+src.lost+dst.lost+source_hits.lost+sink_hits.lost+emit.lost+ui.lost;
         fprintf(fp,"%.5f,%.4f,%.4f,%lu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%u,%d,%llu,%d\n",now(),cpu(nullptr),worker?cpu(worker):0,count,pm.WorkingSetSize,pm.PrivateUsage,pm.PeakWorkingSetSize,packets.put.load(),output.put.load(),emit.put.load(),source_hits.put.load(),sink_hits.put.load(),loss.load(),stage.load(),ui.put.load(),stop_reason.load());
         fflush(fp);if(last)break;
         Sleep(1000);

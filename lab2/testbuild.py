@@ -1,6 +1,6 @@
 from pathlib import Path
 d=Path('build-cycle')
-s=Path("src/audio.hpp").read_text()
+s=Path("src/audio.hpp").read_text().replace('constexpr WORD channels=2;', 'WORD channels=opts.fixture?1:2;').replace('f.dwChannelMask=3;', 'f.dwChannelMask=opts.fixture?4:3;')
 def change(a,b):
     global s
     assert s.count(a)==1,a
@@ -63,5 +63,22 @@ s=s[:a]+'''    HANDLE ev[]={src.ready.h,a.ready.h,b.ready.h};
 }
 '''
 assert 'rec.emit.push_back' in s
+(d/'codes.hpp').write_text(s)
+
+s=(d/'test_audio.hpp').read_text()
+change('bool ok=ring.pull','auto tap=rec.begin_block(n);bool ok=ring.pull')
+change('out.encode(buf+i*out.fmt.w->nBlockAlign,x);','if(tap)tap->data[i]=x.l;out.encode(buf+i*out.fmt.w->nBlockAlign,x);')
+change('stats.stamps.written += n;', '''if(tap&&ok){tap->expected=expected;tap->pos=stats.stamps.written;++rec.produce;}
+stats.stamps.written+=n;''')
+(d/'test_audio.hpp').write_text(s)
+s=(d/'codes.hpp').read_text()
+s=s.replace('bool input;', 'int input;').replace('explicit detector(bool source)', 'explicit detector(int source)').replace('(input?rec.source_hits:rec.sink_hits)','(input==2?rec.post_hits:(input?rec.source_hits:rec.sink_hits))')
+s=s.replace('detector da(true),db(false);','detector da(true),db(false),dc(2);rec.opts_record=true;')
+s=s.replace('if(!primed&&now()', '''while(rec.consume<rec.produce){
+ auto& t=rec.transient[rec.consume%rec.transient.size()];
+ for(unsigned j=0;j<t.n;j++)dc.sample(t.data[j],t.expected+j/48.,t.expected,t.pos+j,t.expected?0:4,codes,latest);
+ ++rec.consume;
+ }
+ if(!primed&&now()''').replace('da.flush();db.flush();','da.flush();db.flush();dc.flush();')
 (d/'codes.hpp').write_text(s)
 

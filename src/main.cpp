@@ -28,23 +28,22 @@ static int cli(int n, LPWSTR *args, FILE *log) {
                 m.time.load(), m.errors.load());
         return m.errors != 0;
     }
-    bool bench = mode == L"--bench";
-    if (!bench && mode != L"--monitor")
+    if(mode!=L"--monitor")
         return 2;
     auto list = devices();
     auto dest = default_out();
-    if (id < 0 || id >= int(list.size()) || (bench && !list[id].playback) || list[id].id == dest)
+    if (id < 0 || id >= int(list.size()) || list[id].playback || list[id].id == dest)
         return 2;
     double start = now(), base = cpu();
-    audio_engine audio({list[id], dest, bench, !bench});
-    Sleep(duration);
+    audio_engine audio({list[id],dest,true});
+    while(!audio.stats.error&&now()-start<duration)Sleep(20);
     audio.finish();
     audio.stats.report(log);
     PROCESS_MEMORY_COUNTERS pm{};
     GetProcessMemoryInfo(GetCurrentProcess(), &pm, sizeof pm);
     fprintf(log, "cpu_one_core=%.3f%% rss_kb=%lu peak_kb=%lu\n", (cpu() - base) * 100 / (now() - start),
             DWORD(pm.WorkingSetSize / 1024), DWORD(pm.PeakWorkingSetSize / 1024));
-    return audio.stats.error || !audio.stats.delay.count || (bench && !audio.stats.energy);
+    return audio.stats.error || !audio.stats.delay.count;
 }
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     int n;
