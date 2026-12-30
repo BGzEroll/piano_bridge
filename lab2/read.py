@@ -50,4 +50,3 @@ if __name__=='__main__':
         if (d/'source_hits.bin').stat().st_size:
             t,v=pairs(d)
             print('coded',np.round(stat(v),4))
-

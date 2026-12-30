@@ -28,4 +28,3 @@ if __name__=='__main__':
     grid('cycle',((m,i,10,15200,drift,.10,p*i,0,125,.85) for i in [1,2,3,10] for m in [-1,0,1,2,3] for drift in [-5,5] for p in [.1,.6]))
     grid('stress',((2,i,o,300,drift,j,i*.17,shape,slew,.85) for i in [1,2,3,10] for o in [3,5,10] for drift in [-300,-40,40,300] for j in [.15,.4,.7] for shape in [1,2] for slew in [75,125,200]))
     with ThreadPoolExecutor(6) as pool:list(pool.map(dump,series()))
-

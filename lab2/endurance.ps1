@@ -16,4 +16,3 @@ $info.exit=$p.ExitCode
 $info|ConvertTo-Json|Set-Content "$dir\run.json" -Encoding utf8
 Get-Content "$dir\console.txt"
 if(Test-Path "$dir\report.txt"){Get-Content "$dir\report.txt"}
-

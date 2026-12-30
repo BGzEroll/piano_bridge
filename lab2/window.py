@@ -55,4 +55,3 @@ j=src.index("        case WM_SYSCOMMAND:",i)
 src=src[:i]+src[j:]
 src=src.replace("ShowWindow(win, SW_SHOW);","ShowWindow(win,SW_HIDE);")
 Path("build-cycle/window.hpp").write_text(src)
-

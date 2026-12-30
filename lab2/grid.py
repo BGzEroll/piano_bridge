@@ -12,4 +12,3 @@ if __name__=='__main__':
     items=[(m,i,o,170,d,j,i*.43,1,160,.85) for m in [-1,0,1,2,3] for i,o in itertools.product([1,2,3,5,10],repeat=2) for d in [-300,300] for j in [.10,.32]]
     grid(sys.argv[1],items)
     grid(sys.argv[1]+'cycle',[(m,10,10,2500,d,.1,p,0,160,.85) for m in [-1,0,1,2,3] for p in [.1,3.5,6.9,9.1] for d in [-5,5,-100,100]])
-

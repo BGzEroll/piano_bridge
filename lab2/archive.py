@@ -71,4 +71,3 @@ if __name__=='__main__':
         verify(tag,sys.argv[1]=='unpack')
     if sys.argv[1]=='pack':
         (root/'SHA256SUMS').write_text(''.join(f"{digest(p)}  {p.relative_to(root)}\n" for p in sorted(root.glob('*/*')) if p.is_file()))
-

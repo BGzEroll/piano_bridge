@@ -81,4 +81,3 @@ s=s.replace('if(!primed&&now()', '''while(rec.consume<rec.produce){
  }
  if(!primed&&now()''').replace('da.flush();db.flush();','da.flush();db.flush();dc.flush();')
 (d/'codes.hpp').write_text(s)
-
