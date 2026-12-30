@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)] [string]$Remote,
-    [string]$Project = 'projects/piano_bridge',
+    [string]$Project = 'projects/piano_bridge-production',
     [string]$Destination = '.\PianoBridge',
     [string]$SourceName,
     [int]$Seconds = 30
@@ -22,8 +22,8 @@ function Invoke-BridgeTest([string]$Arguments, [string]$Report) {
 Invoke-BridgeTest '--probe' 'devices.txt'
 if (!$SourceName) { return }
 $found = @(Get-Content "$dir\devices.txt" -Encoding UTF8 | Where-Object {
-    $_ -match '^\d+ out ' -and $_.Contains($SourceName)
+    $_ -match '^\d+ in ' -and $_.Contains($SourceName)
 })
-if ($found.Count -ne 1) { throw "Expected one non-default playback endpoint matching $SourceName" }
+if ($found.Count -ne 1) { throw "Expected one recording endpoint matching $SourceName" }
 $source = ($found[0] -split ' ')[0]
-Invoke-BridgeTest "--bench $source $Seconds" 'bench.txt'
+Invoke-BridgeTest "--monitor $source $Seconds" 'monitor.txt'
