@@ -1,0 +1,18 @@
+{
+ "console.txt": {
+  "size": 102,
+  "sha": "adbd6579b2e16c0ea79f0772d7ef6872457df10437d21d921c1f91ea91ea970d"
+ },
+ "error.txt": {
+  "size": 0,
+  "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ },
+ "load.csv": {
+  "size": 449,
+  "sha": "583e382c2f525c24f16973ec2b3073ad6e009df79c0addc99afbd776527f4ddc"
+ },
+ "run.json": {
+  "size": 354,
+  "sha": "2aaac6f702a2c929bc94286ad71421b1304e9f25b472adf80ef92e90f30bce85"
+ }
+}

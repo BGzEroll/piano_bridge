@@ -1,0 +1,261 @@
+{
+ "console.txt": {
+  "size": 59,
+  "sha": "b53a5ac18427ef1635ee5c3337730d6f955cf1ea4ef18b759940333919b67a51"
+ },
+ "error.txt": {
+  "size": 0,
+  "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ },
+ "health.csv": {
+  "size": 315680,
+  "sha": "8c94514d77e0ab69732d945995e5e099f53c45ca351e084cd414361d3bf349c1"
+ },
+ "minutes.csv": {
+  "size": 5322,
+  "sha": "5fecf6b88fba24008dc497daec880df2f1bd491ad58ca6337e686d11accdcaa9"
+ },
+ "run.json": {
+  "size": 420,
+  "sha": "dce7f31f14bb9fe4cb743bc49d32decfca5a20b61f6c33e3083754b7036c1217"
+ },
+ "shortened.txt": {
+  "size": 34,
+  "sha": "8ed6044dcfc39b2f4e0b5ed20f9abb6ca75a2c4e97d0b496c51568636edddd2c"
+ },
+ "worker.csv": {
+  "size": 160267,
+  "sha": "43dbcf6bf6b22641753827b63cce58381744e12fbd295390b60e819ea5e0fbd5"
+ },
+ "blocks.bin": {
+  "size": 87111320,
+  "sha": "487e1097731d7166279be5c8935d218d16b9d10d76161384fcff3aa7235130cc",
+  "fields": [
+   "wake",
+   "last",
+   "before",
+   "release",
+   "expected",
+   "fill",
+   "remaining",
+   "ppm",
+   "written",
+   "samples",
+   "n",
+   "pad",
+   "under",
+   "over",
+   "gap",
+   "late",
+   "ok",
+   "restart",
+   "resets",
+   "skipped",
+   "ref",
+   "deadline",
+   "guard",
+   "epoch",
+   "out_res",
+   "drift",
+   "feed",
+   "target",
+   "danger",
+   "reduction",
+   "error",
+   "cost",
+   "cpu",
+   "ir",
+   "rate",
+   "packet",
+   "period"
+  ],
+  "rows": 294295,
+  "blocks": [
+   {
+    "name": "blocks-00000000.xz",
+    "rows": 113359,
+    "sha": "cb49ef3a5fcee406126af5c4c671ba182dd06b3c19e2079f261b4c115288106e"
+   },
+   {
+    "name": "blocks-00113359.xz",
+    "rows": 113359,
+    "sha": "4958044e0ceaa3dbe5fe9f7c7592d8a0af675cad484700b58ec931ed92617bf0"
+   },
+   {
+    "name": "blocks-00226718.xz",
+    "rows": 67577,
+    "sha": "0a3df89970770d57c8870401b535c764b7c6a381daa031aee05c8d57b7c664de"
+   }
+  ]
+ },
+ "dst.bin": {
+  "size": 11773200,
+  "sha": "3af6edab6f3504c654e6d7ed3f1580d20e02dd28a8c1478d6700e853404e3463",
+  "fields": [
+   "arrival",
+   "position",
+   "qpc",
+   "n",
+   "flags"
+  ],
+  "rows": 294330,
+  "blocks": [
+   {
+    "name": "dst-00000000.xz",
+    "rows": 294330,
+    "sha": "3fba2ee4be250e74aa4d291d8a4d653f01453b2c156e95d930d7a83e8bc05a79"
+   }
+  ]
+ },
+ "emit.bin": {
+  "size": 941888,
+  "sha": "d74d3b09e5c0d0e1b06a9b5b46076963e8f578ad788e22044ab77f159ec5e3bf",
+  "fields": [
+   "id",
+   "submit",
+   "play",
+   "late"
+  ],
+  "rows": 29434,
+  "blocks": [
+   {
+    "name": "emit-00000000.xz",
+    "rows": 29434,
+    "sha": "35d70ddfa22b328494cbcdf30fe1efed400fe7944462f079516c7e294989d146"
+   }
+  ]
+ },
+ "frames.bin": {
+  "size": 201040,
+  "sha": "a47d9fb864c1a7ef5b18f2806124e4563edd5182ef69867841975911e9698de1",
+  "fields": [
+   "time",
+   "num"
+  ],
+  "rows": 12565,
+  "blocks": [
+   {
+    "name": "frames-00000000.xz",
+    "rows": 12565,
+    "sha": "5a251984566905bbccd16c81e4b7c9e3522d059e3e9653dfd2c547cd0231984d"
+   }
+  ]
+ },
+ "packets.bin": {
+  "size": 16480408,
+  "sha": "22c3a1e13977c71f554a69adb0663e7b3c0940de33b27537fe05e9a8fc951b9a",
+  "fields": [
+   "arrival",
+   "qpc",
+   "position",
+   "origin",
+   "n",
+   "flags",
+   "error"
+  ],
+  "rows": 294293,
+  "blocks": [
+   {
+    "name": "packets-00000000.xz",
+    "rows": 294293,
+    "sha": "47a6d0576a9f1ece3b00165b45a5d114d8ecb7d0815172a537f99a83b34decd4"
+   }
+  ]
+ },
+ "post_hits.bin": {
+  "size": 1412496,
+  "sha": "4dee688ca589b42924af294ddc9548d62ac80c679db8c3e420489f6e8812373c",
+  "fields": [
+   "id",
+   "qpc",
+   "arrival",
+   "pos",
+   "score",
+   "flags"
+  ],
+  "rows": 29427,
+  "blocks": [
+   {
+    "name": "post_hits-00000000.xz",
+    "rows": 29427,
+    "sha": "dbbaeba34d17914ba0d2d1391ec8584285bcd7aec95c53fee29f73c97acc1200"
+   }
+  ]
+ },
+ "sink_hits.bin": {
+  "size": 743808,
+  "sha": "41a6112234bfe636170237bf01cca7682e5fc15d586ecbb0884acbf2c6384fc4",
+  "fields": [
+   "id",
+   "qpc",
+   "arrival",
+   "pos",
+   "score",
+   "flags"
+  ],
+  "rows": 15496,
+  "blocks": [
+   {
+    "name": "sink_hits-00000000.xz",
+    "rows": 15496,
+    "sha": "ab03c0d7d0a7834827ced6b8c7904c30c0731a02d2f2cc7f73a5b28114f37d86"
+   }
+  ]
+ },
+ "source_hits.bin": {
+  "size": 1412880,
+  "sha": "064a6103a14839732a6f12a035eb1431e58e7c7738cbccdff1534abdec7c9ef4",
+  "fields": [
+   "id",
+   "qpc",
+   "arrival",
+   "pos",
+   "score",
+   "flags"
+  ],
+  "rows": 29435,
+  "blocks": [
+   {
+    "name": "source_hits-00000000.xz",
+    "rows": 29435,
+    "sha": "d1827d079663bd33113934c725b2a6b44ca9c3f0b423f9c1b86c2198ebfc78bb"
+   }
+  ]
+ },
+ "src.bin": {
+  "size": 11773120,
+  "sha": "cfb9b031838f19d947a8f54cb3a870042da1a2eb9978622df0c648912e348ea6",
+  "fields": [
+   "arrival",
+   "position",
+   "qpc",
+   "n",
+   "flags"
+  ],
+  "rows": 294328,
+  "blocks": [
+   {
+    "name": "src-00000000.xz",
+    "rows": 294328,
+    "sha": "8d2f8dbb8bfaa532211051d152988841bba68db9fd8b422fa3632de3b9b0caf5"
+   }
+  ]
+ },
+ "wake.bin": {
+  "size": 14125704,
+  "sha": "f49f0c5bea3e3106d81af6721dce757eb3b603a303633fc6330dbd17f1f79b7a",
+  "fields": [
+   "t",
+   "event",
+   "cpu"
+  ],
+  "rows": 588571,
+  "blocks": [
+   {
+    "name": "wake-00000000.xz",
+    "rows": 588571,
+    "sha": "c45694102702be10cff8912826e5a0ea53487b2a939d0c0c6e12d9671aa73117"
+   }
+  ]
+ }
+}
