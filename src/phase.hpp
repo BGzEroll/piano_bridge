@@ -66,7 +66,7 @@ struct phase_control {
     double guard=0, deadline=0, target=0, reduction=0, danger=0;
     double work=0,jitter=0,wake_error=0,ref=0,drift=0,feed=0,ratio=0,error=0;
     double elapsed=0, integral=0;
-    double mode=2,slew=160,amount=.86;
+    double mode=2,slew=125,amount=.86;
     phase_control(double i,double o,double h):packet(i),period(o),fir(h){}
     void arrive(double pos,double stamp,double time){
         if(stamp)input_rate.add(pos,stamp);
@@ -83,12 +83,14 @@ struct phase_control {
         wake_error=t-ref;
         elapsed+=period;
         double dt=period/1000;
-        double reserve=period<4?1.5:1.1;
+        double reserve=period<4?1.6:1.1;
         double margin=std::min(.35*period,.28+work+std::max(.32,output.tail*.85));
         double uncertainty=std::min(.28*period,.22+std::max(3*input.deviation,.65*input.tail));
         if(mode==0){margin=period*(1-amount);reserve=1.3;uncertainty=0;}
         deadline=ref+period-margin;
-        double instantaneous=margin+uncertainty;
+        // Forecast using a reserve for future tail growth. Never rely on
+        // the last sub-millisecond of a nominal quantum.
+        double instantaneous=mode==0?margin:std::max(margin+uncertainty,std::min(.30*period,1.8));
         guard=guard==0?instantaneous:guard+(instantaneous-guard)*period/(2500.+period);
         drift=input_rate.ppm-output_rate.ppm;
         feed+=std::clamp(drift-feed,-300.,300.)*period/(800.+period);
@@ -98,7 +100,7 @@ struct phase_control {
         double base=period+fir+reserve-usable;
         double predict=input.epoch-ref;
         double bound=packet;
-        double slope=std::abs(feed)+std::max(14.,std::min(300.,std::abs(input_rate.fast-input_rate.slow)+std::abs(output_rate.fast-output_rate.slow)));
+        double slope=std::abs(feed)+std::max(18.,std::min(300.,std::abs(input_rate.fast-input_rate.slow)+std::abs(output_rate.fast-output_rate.slow)));
         danger=1e6;
         for(int k=0;k<32;k++){
             double future=k*period;
@@ -112,9 +114,9 @@ struct phase_control {
             bound=std::min({bound,p-slack+future*slew*1e-6,reachable});
         }
         if(mode==1)bound=std::max(0.,packet-std::fmod(usable-predict+packet*100,packet));
-        if(mode==0||mode==3||elapsed<4000)bound=0;
+        if(mode==0||mode==3||elapsed<4500)bound=0;
         double quiet=std::clamp((slew*.83-std::abs(feed))/(slew*.60),0.,1.);
-        double limit=bound*.90*(mode==1?1.:quiet);
+        double limit=bound*.94*(mode==1?1.:quiet);
         reduction+=std::clamp(limit-reduction,-slew*.00095*dt,slew*.00072*dt);
         target=base-reduction;
     }
@@ -122,7 +124,7 @@ struct phase_control {
         double dt=period*.001;
         error=actual-target;
         double raw=std::clamp(error*650.,-slew,slew);
-        integral=std::clamp(integral+dt*std::clamp(error,-.5,.5)*24.,-100.,100.);
+        integral=std::clamp(integral+dt*std::clamp(error,-.18,.18)*9.,-100.,100.);
         double desired=feed+std::clamp(raw+integral,-slew,slew);
         ratio+=std::clamp(desired-ratio,-400.,400.)*dt/(.24+dt);
         return ratio;

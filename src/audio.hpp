@@ -392,7 +392,7 @@ class audio_engine {
                 }
             }
             last_wake = t;
-            control.plan(t,predicted,out.ms(stats.stamps.written));
+            control.plan(t,predicted,out.ms(stats.stamps.written+n));
             double deadline=control.deadline;
             auto prefill=[&](){return control.target+in.ms(packet_size)+control.input.epoch-control.ref;};
             auto need_input=[&](){
