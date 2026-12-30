@@ -40,7 +40,7 @@ int main(int argc,char** argv){
     drain(wake);
     c.plan(wake,predicted,ref);
     double target=c.target;
-    if(mode==-1||mode==-2){target=out+1+1.3-c.amount*out;c.deadline=ref+out*.89;}
+    if(mode<0){target=out+1+(mode==-3?1.5:1.3)-(mode==-3?.55*min(in,out):c.amount*out);c.deadline=ref+out*(mode==-3?.72:.89);}
     auto age=[&]{return c.ref-(mode<0?last:c.input.epoch);};
     double commit=wake;
     while(at<=c.deadline && (playing?remain<need:target+in-age()<need)){
