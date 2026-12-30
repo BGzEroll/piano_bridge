@@ -1,0 +1,205 @@
+{
+ "console.txt": {
+  "size": 106,
+  "sha": "4b0f09b3fdf37223ea99ddfd3e30399f1c4934f5c7d19582097632ddfdb2d81d"
+ },
+ "error.txt": {
+  "size": 0,
+  "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ },
+ "health.csv": {
+  "size": 792,
+  "sha": "fac2699a842664b4dec8b2c9e722cf35f4f45fee47d4ca2c073c90171fff709b"
+ },
+ "report.txt": {
+  "size": 1148,
+  "sha": "3e494b55a0462ff82d48af78071a32c8b5c5ca52ba1a92580382a304e8c39747"
+ },
+ "run.json": {
+  "size": 375,
+  "sha": "34fb3e335e5f0d5f0a7a4bd042f3769ca550e8fcc0c1a0b25dedf2d6c69e5aa3"
+ },
+ "worker.csv": {
+  "size": 351,
+  "sha": "8906d4b91337ad996b07e2c878629350f4cffc045d29c257453ec3d578f80524"
+ },
+ "blocks.bin": {
+  "size": 177600,
+  "sha": "85774541714e9c0c71444bae8689fc145112e6357cb7799b29efcdfcb8e8df92",
+  "fields": [
+   "wake",
+   "last",
+   "before",
+   "release",
+   "expected",
+   "fill",
+   "remaining",
+   "ppm",
+   "written",
+   "samples",
+   "n",
+   "pad",
+   "under",
+   "over",
+   "gap",
+   "late",
+   "ok",
+   "restart",
+   "resets",
+   "skipped",
+   "ref",
+   "deadline",
+   "guard",
+   "epoch",
+   "out_res",
+   "drift",
+   "feed",
+   "target",
+   "danger",
+   "reduction",
+   "error",
+   "cost",
+   "cpu",
+   "ir",
+   "rate",
+   "packet",
+   "period"
+  ],
+  "rows": 600,
+  "blocks": [
+   {
+    "name": "blocks-00000000.xz",
+    "rows": 600,
+    "sha": "255eb99117f9bd185f93330ad7c1c8cf612bdc0ea6b376e86085e3c332a1e551"
+   }
+  ]
+ },
+ "dst.bin": {
+  "size": 0,
+  "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "fields": [
+   "arrival",
+   "position",
+   "qpc",
+   "n",
+   "flags"
+  ],
+  "rows": 0,
+  "blocks": []
+ },
+ "emit.bin": {
+  "size": 0,
+  "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "fields": [
+   "id",
+   "submit",
+   "play",
+   "late"
+  ],
+  "rows": 0,
+  "blocks": []
+ },
+ "frames.bin": {
+  "size": 0,
+  "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "fields": [
+   "time",
+   "num"
+  ],
+  "rows": 0,
+  "blocks": []
+ },
+ "packets.bin": {
+  "size": 112336,
+  "sha": "85ce4357de5010072400751655247c778a81eb69dcf21e37822cd67f834ca36d",
+  "fields": [
+   "arrival",
+   "qpc",
+   "position",
+   "origin",
+   "n",
+   "flags",
+   "error"
+  ],
+  "rows": 2006,
+  "blocks": [
+   {
+    "name": "packets-00000000.xz",
+    "rows": 2006,
+    "sha": "6ceef56eef013251cdb065e9d13117c6d1bef2cdd644f9b48bc933274f8d064f"
+   }
+  ]
+ },
+ "post_hits.bin": {
+  "size": 0,
+  "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "fields": [
+   "id",
+   "qpc",
+   "arrival",
+   "pos",
+   "score",
+   "flags"
+  ],
+  "rows": 0,
+  "blocks": []
+ },
+ "sink_hits.bin": {
+  "size": 0,
+  "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "fields": [
+   "id",
+   "qpc",
+   "arrival",
+   "pos",
+   "score",
+   "flags"
+  ],
+  "rows": 0,
+  "blocks": []
+ },
+ "source_hits.bin": {
+  "size": 0,
+  "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "fields": [
+   "id",
+   "qpc",
+   "arrival",
+   "pos",
+   "score",
+   "flags"
+  ],
+  "rows": 0,
+  "blocks": []
+ },
+ "src.bin": {
+  "size": 0,
+  "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "fields": [
+   "arrival",
+   "position",
+   "qpc",
+   "n",
+   "flags"
+  ],
+  "rows": 0,
+  "blocks": []
+ },
+ "wake.bin": {
+  "size": 62640,
+  "sha": "e40ac9df3904275b2ce8d4eda05ddb8194729011a1944102cd0e749d493b218c",
+  "fields": [
+   "t",
+   "event",
+   "cpu"
+  ],
+  "rows": 2610,
+  "blocks": [
+   {
+    "name": "wake-00000000.xz",
+    "rows": 2610,
+    "sha": "acdcb9d8ecaced55aba3e930c0a61897dd764f0df015a6d67cac6ee3df8388f5"
+   }
+  ]
+ }
+}

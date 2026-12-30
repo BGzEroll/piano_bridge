@@ -1,0 +1,18 @@
+{
+ "console.txt": {
+  "size": 0,
+  "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ },
+ "devices.txt": {
+  "size": 1216,
+  "sha": "63648bd45281f6f1d2b3842ebb07eb4bf8e94d921e2e7f65086bc66d018afeee"
+ },
+ "error.txt": {
+  "size": 0,
+  "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ },
+ "run.json": {
+  "size": 368,
+  "sha": "c495f6e4cb5eda605206a4c38d16fabc1ed3e188eeb4adaae4045358fa1563a9"
+ }
+}
