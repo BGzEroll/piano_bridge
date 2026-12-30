@@ -1,8 +1,8 @@
 #pragma once
 #include <windows.h>
 #include <audioclient.h>
-#include <mmdeviceapi.h>
 #include <initguid.h>
+#include <mmdeviceapi.h>
 #include <functiondiscoverykeys_devpkey.h>
 #include <wrl/client.h>
 #include <avrt.h>
@@ -108,6 +108,15 @@ inline vector<wstring> midi_names() {
     }
     return names;
 }
+inline unsigned valid_bits(const WAVEFORMATEX *w) {
+    if (w->wFormatTag == WAVE_FORMAT_EXTENSIBLE && w->cbSize >= 22) {
+        auto bits = reinterpret_cast<const WAVEFORMATEXTENSIBLE *>(w)->Samples.wValidBitsPerSample;
+        if (bits)
+            return bits;
+    }
+    return w->wBitsPerSample;
+}
+
 struct format {
     WAVEFORMATEX *w = nullptr;
     ~format() { CoTaskMemFree(w); }
@@ -118,7 +127,8 @@ struct format {
     }
     wstring label() const {
         return std::to_wstring(w->nSamplesPerSec) + L" Hz / " + std::to_wstring(w->nChannels) + L" ch / " +
-               (tag() == 3 ? L"F" : L"S") + std::to_wstring(w->wBitsPerSample);
+               (tag() == 3 ? L"F" : L"S") + std::to_wstring(valid_bits(w)) +
+               (valid_bits(w) == w->wBitsPerSample ? L"" : L"/" + std::to_wstring(w->wBitsPerSample));
     }
 };
 inline ComPtr<IAudioClient> activate(const wstring &id) {
@@ -132,43 +142,4 @@ inline std::string utf8(const wstring &w) {
     std::string r(WideCharToMultiByte(CP_UTF8, 0, w.data(), w.size(), nullptr, 0, nullptr, nullptr), 0);
     WideCharToMultiByte(CP_UTF8, 0, w.data(), w.size(), r.data(), r.size(), nullptr, nullptr);
     return r;
-}
-inline void probe(FILE *log) {
-    int i = 0;
-    for (auto &d : devices()) {
-        fprintf(log, "%d %s%s %s ", i++, d.playback ? "out" : "in", d.id == default_out() ? "*" : "",
-                utf8(d.name).c_str());
-        try {
-            auto c = activate(d.id);
-            format f;
-            check(c->GetMixFormat(&f.w));
-            REFERENCE_TIME a{}, b{};
-            c->GetDevicePeriod(&a, &b);
-            fprintf(log, "%s period=%.3f/%.3fms", utf8(f.label()).c_str(), a / 1e4, b / 1e4);
-            ComPtr<IAudioClient3> v;
-            if (SUCCEEDED(c.As(&v))) {
-                UINT32 def{}, step{}, lo{}, hi{}, cur{};
-                format current;
-                v->GetSharedModeEnginePeriod(f.w, &def, &step, &lo, &hi);
-                v->GetCurrentSharedModeEnginePeriod(&current.w, &cur);
-                fprintf(log, " shared(default/step/min/max)=%u/%u/%u/%u current=%u %s", def, step, lo, hi,
-                        cur, current.w ? utf8(current.label()).c_str() : "?");
-            }
-            for (unsigned rate : {44100, 48000, 88200, 96000, 192000}) {
-                for (WORD bits : {16, 24, 32}) {
-                    WAVEFORMATEX test = {
-                        WAVE_FORMAT_PCM, f.w->nChannels, rate, 0, WORD(f.w->nChannels * bits / 8), bits, 0};
-                    test.nAvgBytesPerSec = rate * test.nBlockAlign;
-                    if (c->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &test, nullptr) == S_OK)
-                        fprintf(log, " ex=%u/%d", rate, bits);
-                }
-            }
-        } catch (HRESULT hr) {
-            fprintf(log, " hr=%08lx", hr);
-        }
-        fputc('\n', log);
-    }
-    i = 0;
-    for (auto &name : midi_names())
-        fprintf(log, "MIDI in %d %s\n", i++, utf8(name).c_str());
 }

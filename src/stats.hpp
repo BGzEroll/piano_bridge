@@ -3,7 +3,7 @@
 #include <array>
 
 struct distribution {
-    // Signed 10 us bins: loopback packets can be delivered before their presentation time.
+    // Signed 10 us bins: a packet may arrive after the output wake.
     std::array<unsigned, 15001> bins{};
     double sum = 0, maximum = -1e9;
     unsigned count = 0;
@@ -11,7 +11,7 @@ struct distribution {
         ++count;
         sum += x;
         maximum = std::max(maximum, x);
-        ++bins[std::clamp(int(x * 100 + 5000.5), 0, 15000)];
+        ++bins[int(std::clamp(x * 100 + 5000.5, 0., 15000.))];
     }
     double percentile(double p) const {
         unsigned total = 0;
