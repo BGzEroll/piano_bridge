@@ -2,7 +2,7 @@
 #include <cstdio>
 
 double response(int input, int output, int hz) {
-    resampler r(input, output, 0);
+    resampler r(input, output);
     int lead = r.lookahead();
     int n = output / 10;
     int count = ceil(n * r.ratio() + lead);
