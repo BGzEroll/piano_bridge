@@ -1,3 +1,4 @@
+#define PB_MODEL_COMPARISON
 #include "phase.hpp"
 #include <random>
 #include <cstdio>

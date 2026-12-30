@@ -13,7 +13,12 @@ struct observer {
     vector<double> hits;
     double best = 0, when = 0;
     void open(const wstring &id) {
-        s.open(id, true);
+        s.client = activate(id);
+        check(s.client->GetMixFormat(&s.fmt.w));
+        check(s.client->Initialize(AUDCLNT_SHAREMODE_SHARED,
+                                   AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_EVENTCALLBACK, 0, 0,
+                                   s.fmt.w, nullptr));
+        check(s.client->SetEventHandle(s.ready.h));
         if (s.rate() != 48000)
             throw HRESULT(E_INVALIDARG);
         check(s.client->GetService(IID_PPV_ARGS(&capture)));
@@ -76,7 +81,7 @@ int main(int argc, char **argv) {
             marker[i] = sin(1.24 * i + .00085 * i * i);
         observer a, b;
         stream src;
-        src.open(list[id].id, false);
+        src.open_output(list[id].id);
         a.open(list[id].id);
         b.open(out);
         ComPtr<IAudioRenderClient> render;

@@ -28,15 +28,16 @@ static int cli(int n, LPWSTR *args, FILE *log) {
                 m.time.load(), m.errors.load());
         return m.errors != 0;
     }
-    if(mode!=L"--monitor")
+    if (mode != L"--monitor")
         return 2;
     auto list = devices();
     auto dest = default_out();
     if (id < 0 || id >= int(list.size()) || list[id].playback || list[id].id == dest)
         return 2;
     double start = now(), base = cpu();
-    audio_engine audio({list[id],dest,true});
-    while(!audio.stats.error&&now()-start<duration)Sleep(20);
+    audio_engine audio({list[id], dest, true});
+    while (!audio.stats.error && now() - start < duration)
+        Sleep(20);
     audio.finish();
     audio.stats.report(log);
     PROCESS_MEMORY_COUNTERS pm{};

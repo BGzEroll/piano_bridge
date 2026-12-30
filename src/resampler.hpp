@@ -26,10 +26,7 @@ class resampler {
   public:
     int under = 0, over = 0;
     double ppm = 0;
-    void reprime() {
-        playing = false;
-
-    }
+    void reprime() { playing = false; }
     bool playing_now() const { return playing; }
     bool short_block(int n) const { return playing && frames() < n * ratio() + half; }
     resampler(double in, double out)
@@ -82,9 +79,9 @@ class resampler {
                 ring[index + mask + 1] = ring[index];
         }
     }
-    template<class Sink> bool pull(int n,double prefill_ms,double next,Sink put){
-        double needed=n*ratio();
-        double goal=prefill_ms*input*.001-needed;
+    template <class Sink> bool pull(int n, double prefill_ms, double next, Sink put) {
+        double needed = n * ratio();
+        double goal = prefill_ms * input * .001 - needed;
         if (!playing) {
             goal = std::max(goal, double(half));
             if (frames() < ceil(needed + goal))
@@ -92,7 +89,6 @@ class resampler {
             read = write - int64_t(ceil(needed + goal));
             fraction = 0;
             playing = true;
-    
         }
         if (frames() < needed + half - 1) {
             playing = false;

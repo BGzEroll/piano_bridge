@@ -171,7 +171,7 @@ class window : canvas {
         velocity = pedal = 0;
         strength = pressure = 0;
     }
-    HRESULT audio_failure=S_OK;
+    HRESULT audio_failure = S_OK;
     void refresh() {
         menu = -1;
         auto endpoint_list = devices();
@@ -180,8 +180,11 @@ class window : canvas {
         names[0] = {L"关闭"};
         names[1] = {L"关闭"};
         selected[0] = selected[1] = 0;
-        std::erase_if(endpoint_list,[](const endpoint& d){return d.playback;});
-        if(selected_id[0].starts_with(L"{0.0.0."))selected_id[0].clear();
+        for (auto &d : endpoint_list)
+            if (d.playback && d.id == selected_id[0])
+                selected_id[0].clear();
+        std::erase_if(endpoint_list, [](const endpoint &d) { return d.playback; });
+
         for (auto &d : endpoint_list) {
             names[0].push_back(d.name);
             if (d.id == selected_id[0])
@@ -194,7 +197,7 @@ class window : canvas {
         }
         inputs = std::move(endpoint_list);
         if (!selected[0] || output != dest) {
-            audio_failure=S_OK;
+            audio_failure = S_OK;
             audio.reset();
             connected = false;
         }
@@ -225,7 +228,7 @@ class window : canvas {
         if (!which) {
             audio.reset();
             connected = false;
-            audio_failure=S_OK;
+            audio_failure = S_OK;
             selected_id[0] = index ? inputs[index - 1].id : L"";
         } else {
             midi.reset();
@@ -240,16 +243,30 @@ class window : canvas {
         bool open = menu == i;
         bool alive = i ? bool(midi) : connected;
         text(i ? L"MIDI 输入" : L"音频输入", 28, y - 20, 118, 14, ink, true);
-        wstring status=alive?L"监听中":!selected[i]?L"等待连接":L"未连接";
-        if(!i&&selected[i]&&!alive){
-            switch(audio_failure){
-            case S_OK:status=output.empty()?L"无输出":L"检测中";break;
-            case AUDCLNT_E_UNSUPPORTED_FORMAT:status=L"无独占双声道";break;
-            case AUDCLNT_E_DEVICE_IN_USE:status=L"设备占用";break;
-            case AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED:status=L"禁止独占";break;
-            case AUDCLNT_E_BUFFER_ERROR:status=L"时序不稳定";break;
-            case E_ACCESSDENIED:status=L"访问被拒";break;
-            default:status=L"启动失败";break;
+        wstring status = alive ? L"监听中" : !selected[i] ? L"等待连接" : L"未连接";
+        if (!i && selected[i] && !alive) {
+            switch (audio_failure) {
+            case S_OK:
+                status = output.empty() ? L"无输出" : L"检测中";
+                break;
+            case AUDCLNT_E_UNSUPPORTED_FORMAT:
+                status = L"无独占双声道";
+                break;
+            case AUDCLNT_E_DEVICE_IN_USE:
+                status = L"设备占用";
+                break;
+            case AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED:
+                status = L"禁止独占";
+                break;
+            case AUDCLNT_E_BUFFER_ERROR:
+                status = L"时序不稳定";
+                break;
+            case E_ACCESSDENIED:
+                status = L"访问被拒";
+                break;
+            default:
+                status = L"启动失败";
+                break;
             }
         }
         color state = alive ? accent : amber;
@@ -477,14 +494,15 @@ class window : canvas {
             return 0;
         }
         case WM_APP + 3:
-            if(audio&&audio->stats.error){
-                audio_failure=audio->stats.error.load();
-                audio.reset();connected=false;
-                if(audio_failure==AUDCLNT_E_DEVICE_INVALIDATED){
-                    audio_failure=S_OK;
-                    SetTimer(win,2,900,nullptr);
+            if (audio && audio->stats.error) {
+                audio_failure = audio->stats.error.load();
+                audio.reset();
+                connected = false;
+                if (audio_failure == AUDCLNT_E_DEVICE_INVALIDATED) {
+                    audio_failure = S_OK;
+                    SetTimer(win, 2, 900, nullptr);
                 }
-                levels[0]=levels[1]=peaks[0]=peaks[1]=0;
+                levels[0] = levels[1] = peaks[0] = peaks[1] = 0;
                 paint_later();
             }
             return 0;
