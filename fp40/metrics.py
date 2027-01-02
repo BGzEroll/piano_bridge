@@ -12,11 +12,10 @@ def traces(path):
  if not valid.any():return i,o,{}
  nxt=np.r_[o[0,1:],np.nan]
  phase=o[0]-o[1]+(o[6]+o[10]*step*(147/160)-i[4,0])/44.1+o[11]/48
- x=(i[0]-o[0,0])%10
  off=np.angle(np.mean(np.exp(2j*np.pi*(i[0]-o[4,valid][0])/10)))*10/(2*np.pi)%10
  def est(t,p):
   return np.polyfit(t-t[0],p-(t-t[0]),1)[0]*1e6
- m=dict(clock=o[4]-capture,phase=phase,lead=o[4]-o[0],fifo=o[6]/44.1,wait=o[2]-o[0],margin=nxt-o[3],work=o[21]*1000,delta=o[7],feed=o[19],extra=o[7]-o[19],submit=(o[3]-o[2])*1000,interval=nxt-o[0],slack=o[16]-o[3])
+ m=dict(clock=o[4]-capture,phase=phase,lead=o[4]-o[0],fifo=o[6]/44.1,wait=o[2]-o[0],margin=nxt-o[3],work=o[21]*1000,delta=o[7],feed=o[19],minus_feed=o[7]-o[19],submit=(o[3]-o[2])*1000,interval=nxt-o[0],slack=o[16]-o[3])
  m={key:v[valid&np.isfinite(v)] for key,v in m.items()}
  m.update(phase0=off,breaks=o[14,-1],drift_in=est(i[1],i[2]/44.1),drift_out=est(o[4,valid],o[8,valid]/48))
  return i,o,m
@@ -44,7 +43,7 @@ def notes(path,i,o):
   rows.append([path.name,v,ped,t,s-t,i[0,a]-t,x-i[3,a],i[1,a]+(x-i[3,a])/44.1-t,o[3,b]-t,o[4,b]+(y-pos[b]+o[10,b])/48-t,*peak,x,y])
  return rows
 def main():
- items=[['take','interval_from_output','in_ppm','out_ppm','resync','clock','p95','p99','max','margin_min','fifo_min','phase','corr_rms','extra_rms','work_us']]
+ items=[['take','interval_from_output','in_ppm','out_ppm','resync','clock','p95','p99','max','margin_min','fifo_min','phase','corr_rms','minus_feed_rms','work_us']]
  times=[['take','stat','N','mean','median','p95','p99','max','min','sd']]
  events=[['take','velocity','pedal','start','send_ms','packet_ms','offset','stamp_ms','submit_ms','pred_ms','peak_l','peak_r','in_sample','out_sample']]
  for path in sorted(data.glob('*/in.bin')):
@@ -53,7 +52,7 @@ def main():
   for k,v in m.items():
    if isinstance(v,np.ndarray): times.append([path.name,k,len(v),*stat(v),v.min(),v.std()])
   def rms(k):return np.mean(m[k]**2)**.5
-  items.append([path.name,m['phase0'],m['drift_in'],m['drift_out'],m['breaks'],m['clock'].mean(),*np.percentile(m['clock'],[95,99,100]),min(m['margin']),min(m['fifo']),m['phase'].mean(),rms('delta'),rms('extra'),m['work'].mean()])
+  items.append([path.name,m['phase0'],m['drift_in'],m['drift_out'],m['breaks'],m['clock'].mean(),*np.percentile(m['clock'],[95,99,100]),min(m['margin']),min(m['fifo']),m['phase'].mean(),rms('delta'),rms('minus_feed'),m['work'].mean()])
   if (path/'notes.txt').exists():events+=notes(path,i,o)
  save('takes',items);save('timing',times);save('notes',events)
 if __name__=='__main__':main()

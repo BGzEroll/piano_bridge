@@ -1,6 +1,5 @@
 from summary import *
 from metrics import traces
-from scipy import signal
 import subprocess as sp
 root=data.parent.parent
 def db(x):return 20*np.log10(np.maximum(x,1e-18))
@@ -73,6 +72,6 @@ for name in ['baseline','runA','p133','lock20','final']:
   phase=np.cumsum(c-c.mean())*.01*hz*1e-6
   osc=np.exp(2j*np.pi*phase);z=np.abs(np.fft.fft((osc-np.average(osc,weights=w))*w)/w.sum())
   f=abs(np.fft.fftfreq(len(c),.01))
-  mod.append([name,hz,rms(c),rms(np.diff(c)),np.max(abs(1200*np.log2(1+c*1e-6))),*[db(max(z[f>v])) for v in [.5,2,5]]])
+  mod.append([name,hz,rms(c),rms(np.diff(c)),np.max(abs(1200*np.log2(1+c*1e-6))),*[db(max(z[f>v])) if np.ptp(c)>0 else "no modulation" for v in [.5,2,5]]])
 save("modulation",mod)
 

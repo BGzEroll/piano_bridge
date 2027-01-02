@@ -19,7 +19,7 @@ void probe(const wstring &id,bool output){
 void run(int mode,int req,int duration,double late){
  auto c=activate(headphones());
  ComPtr<IAudioClient3> a;check(c.As(&a));
- AudioClientProperties p{};p.cbSize=sizeof(p);p.eCategory=mode==2?AudioCategory_GameEffects:mode==3?AUDIO_STREAM_CATEGORY(10):AudioCategory_Media;
+ AudioClientProperties p{};p.cbSize=sizeof(p);p.eCategory=mode==2?AudioCategory_GameEffects:mode==3?AudioCategory_Movie:AudioCategory_Media;
  p.Options=AUDCLNT_STREAMOPTIONS(mode==1?1:mode==4?2:0);
  auto hr=a->SetClientProperties(&p);printf("mode=%d req=%d props=%08lx ",mode,req,hr);check(hr);
  format f;check(a->GetMixFormat(&f.w));

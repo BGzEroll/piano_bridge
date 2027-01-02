@@ -468,7 +468,10 @@ class audio_engine {
             double step = ring.ratio();
             double fill = prefill();
             double actual = ring.queued_ms() - fill + control.target;
-            double command = restart ? 0. : paired ? control.locked(actual) : control.correct(actual);
+            double command =
+                restart  ? 0.
+                : paired ? control.locked(actual, in.ms(ring.frames() - n * step - ring.lookahead() - 1))
+                         : control.correct(actual);
             // pull rounds up to a whole input frame when priming.
             if (paired && restart)
                 fill = out.ms(n) + in.ms(paired_frames - .5);

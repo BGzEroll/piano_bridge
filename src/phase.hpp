@@ -156,7 +156,7 @@ struct phase_control {
     // quantization should not modulate the pitch of synchronous streams.
     double sum_phase = 0, anchor = 0, trim = 0;
     unsigned paired_blocks = 0;
-    double locked(double actual) {
+    double locked(double actual, double headroom) {
         sum_phase += actual;
         if (++paired_blocks % 100 == 0) {
             double x = sum_phase / 100;
@@ -167,6 +167,9 @@ struct phase_control {
             trim = std::abs(e) < .20 ? 0. : feed + std::clamp((e - std::copysign(.20, e)) * 150., -75., 75.);
         }
         ratio += (trim - ratio) * .01;
+        // Faster capture can arrive earlier without providing another
+        // complete packet. Spend no more than the spare FIFO in one second.
+        ratio = std::min(ratio, std::max(0., headroom) * 1000.);
         return ratio;
     }
     double correct(double actual) {
