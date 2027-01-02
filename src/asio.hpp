@@ -1,6 +1,7 @@
 #pragma once
 #include "asio_api.hpp"
 #include "packets.hpp"
+#include <bit>
 namespace asio {
 constexpr HRESULT reset_request = MAKE_HRESULT(SEVERITY_ERROR, FACILITY_ITF, 0x201);
 constexpr HRESULT no_input = MAKE_HRESULT(SEVERITY_ERROR, FACILITY_ITF, 0x202);
@@ -28,6 +29,35 @@ inline ComPtr<driver> instance() {
     ComPtr<driver> d;
     check(CoCreateInstance(cls, nullptr, CLSCTX_INPROC_SERVER, cls, (void **)d.GetAddressOf()));
     return d;
+}
+// In ASIO4ALL 2.22 LOW_CPU is inverted and belongs to the application,
+// not to the Roland device. This is the vendor's executable-path key.
+inline void low_power(bool configure) {
+    char path[MAX_PATH];
+    if (!GetModuleFileNameA(nullptr, path, MAX_PATH))
+        throw HRESULT_FROM_WIN32(GetLastError());
+    uint32_t key = 0;
+    for (const unsigned char *p = (unsigned char *)path; *p; ++p) {
+        unsigned rotation = (key - *p) & 31;
+        key = std::rotr(key ^ *p, rotation);
+    }
+    wchar_t branch[96];
+    swprintf(branch, 96, L"Software\\ASIO4ALL v2 by Wuschel\\%08X", key);
+    constexpr DWORD disabled = 0x40000;
+    DWORD flags{};
+    auto read = [&] {
+        DWORD bytes = sizeof flags;
+        return RegGetValueW(HKEY_CURRENT_USER, branch, L"Flags", RRF_RT_REG_DWORD, nullptr, &flags, &bytes);
+    };
+    auto rc = read();
+    if (configure && (rc == ERROR_FILE_NOT_FOUND || (!rc && (flags & disabled)))) {
+        flags &= ~disabled;
+        rc = RegSetKeyValueW(HKEY_CURRENT_USER, branch, L"Flags", REG_DWORD, &flags, sizeof flags);
+        if (!rc)
+            rc = read();
+    }
+    if (rc || (flags & disabled))
+        throw no_input;
 }
 struct configuration {
     ComPtr<settings> cfg;
@@ -58,31 +88,37 @@ struct configuration {
                     DWORD pin = 0, flow = 0, ch = 0, bits = 0;
                     if (cfg->pin(0, i, j, k, &pin, 4))
                         break;
-                    cfg->pin(1, i, j, k, &flow, 4);
-                    cfg->pin(2, i, j, k, &ch, 4);
-                    cfg->pin(3, i, j, k, &bits, 4);
+                    if (cfg->pin(1, i, j, k, &flow, 4) || cfg->pin(2, i, j, k, &ch, 4) ||
+                        cfg->pin(3, i, j, k, &bits, 4))
+                        return E_FAIL;
                     bool capture = piano && flow == 2 && ch == 2 && bits == 24;
                     if (capture)
                         ++selected;
                     pin = (pin & ~enable) | (capture ? enable : 0);
-                    if (cfg->pin_set(0, i, j, k, &pin, 4))
+                    DWORD actual{};
+                    if (cfg->pin_set(0, i, j, k, &pin, 4) || cfg->pin(0, i, j, k, &actual, 4) ||
+                        ((actual ^ pin) & enable))
                         return E_FAIL;
                     use |= capture;
                 }
                 fl = (fl & ~enable) | (use ? enable : 0);
-                if (cfg->iface_set(0, i, j, &fl, 4))
+                DWORD actual{};
+                if (cfg->iface_set(0, i, j, &fl, 4) || cfg->iface(0, i, j, &actual, 4) ||
+                    ((actual ^ fl) & enable))
                     return E_FAIL;
                 active |= use;
             }
             flags = (flags & ~enable) | (active ? enable : 0);
             if (active) {
-                // 2.22: no forced SRC or alternate sync, low power enabled.
-                flags &= ~0x260000u;
+                // Ordinary synchronization and native rate, no forced SRC.
+                flags &= ~0x220000u;
                 DWORD size = packet_frames;
                 if (cfg->dev_set(11, i, &size, 4))
                     return E_FAIL;
             }
-            if (cfg->dev_set(0, i, &flags, 4))
+            DWORD actual{}, size{};
+            if (cfg->dev_set(0, i, &flags, 4) || cfg->dev(0, i, &actual, 4) || ((actual ^ flags) & enable) ||
+                (active && ((actual & 0x220000u) || cfg->dev(11, i, &size, 4) || size != packet_frames)))
                 return E_FAIL;
         }
         return selected == 1 ? S_OK : no_input;
@@ -151,48 +187,55 @@ struct host {
             SetEvent(s.ready);
     }
     callbacks cb = {receive, rate_changed, message, nullptr};
-    HRESULT run(HANDLE stop, HANDLE parent) {
+    HRESULT run(HANDLE stop) {
+        low_power(true);
         d = instance();
         if (!d->init(GetDesktopWindow()))
             return E_FAIL;
         long ni, no, low, high, size, step;
-        if (d->channels(&ni, &no) || ni != 2 || d->limits(&low, &high, &size, &step) || size != packet_frames)
+        if (d->channels(&ni, &no) || ni != 2)
             return no_input;
-        if (d->set_rate(input_rate))
+        if (d->set_rate(input_rate) || d->limits(&low, &high, &size, &step) || size != packet_frames)
             return no_input;
-        for (long i = 0; i < ni + no; i++) {
-            channel ch{};
-            ch.id = i < ni ? i : i - ni;
-            ch.input = i < ni;
-            if (d->info(&ch))
-                return no_input;
-            if (ch.input) {
-                // ASIOSTInt32LSB: signed, left-aligned 24-bit stereo.
-                if (ch.type != 18 || !std::strstr(ch.name, "Roland Digital Piano"))
+        auto validate_channels = [&](bool started) {
+            for (long i = 0; i < ni + no; i++) {
+                channel ch{};
+                ch.id = i < ni ? i : i - ni;
+                ch.input = i < ni;
+                if (d->info(&ch))
                     return no_input;
-            } else if (!std::strstr(ch.name, "Not Connected"))
-                return no_input;
-        }
+                if (started && bool(ch.active) != bool(ch.input))
+                    return no_input;
+                if (ch.input) {
+                    // ASIOSTInt32LSB: signed, left-aligned 24-bit stereo.
+                    if (ch.type != 18 || !std::strstr(ch.name, "Roland Digital Piano"))
+                        return no_input;
+                } else if (!std::strstr(ch.name, "Not Connected"))
+                    return no_input;
+            }
+            return S_OK;
+        };
+        check(validate_channels(false));
         if (d->create(channels, 2, packet_frames, &cb))
             return no_input;
         created = true;
-        double hz = 0;
-        if (d->rate(&hz) || hz != input_rate)
-            return no_input;
         now();
         if (d->start())
             return no_input;
         running = true;
-        HANDLE handles[] = {stop, parent, fault.h};
-        uint64_t observed = 0;
-        double check_at = now() + 1000;
+        double hz{};
+        if (d->rate(&hz) || hz != input_rate || d->limits(&low, &high, &size, &step) || size != packet_frames)
+            return no_input;
+        check(validate_channels(true));
+        low_power(false);
+        // Only signal readiness once the stream is started and data arrives.
+        ring->armed = true;
+        HANDLE handles[] = {stop, fault.h};
         for (;;) {
-            DWORD wait =
-                MsgWaitForMultipleObjectsEx(3, handles, DWORD(std::max(0., std::ceil(check_at - now()))),
-                                            QS_ALLINPUT, MWMO_INPUTAVAILABLE);
-            if (wait < 2)
+            auto wait = MsgWaitForMultipleObjectsEx(2, handles, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+            if (wait == 0)
                 return S_OK;
-            if (wait == 2)
+            if (wait == 1)
                 return error.load();
             if (wait == WAIT_FAILED)
                 return HRESULT_FROM_WIN32(GetLastError());
@@ -200,13 +243,6 @@ struct host {
             while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
                 TranslateMessage(&m);
                 DispatchMessageW(&m);
-            }
-            if (now() >= check_at) {
-                auto count = ring->published.load();
-                if (count == observed)
-                    return count ? reset_request : no_input;
-                observed = count;
-                check_at = now() + 1000;
             }
         }
     }
