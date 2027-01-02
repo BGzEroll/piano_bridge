@@ -53,7 +53,8 @@ struct stream {
         supported_formats(probe.Get(), d.id, mix.w->nSamplesPerSec, [&](auto &f) {
             if (WaitForSingleObject(stop, 0) == WAIT_OBJECT_0)
                 throw HRESULT_FROM_WIN32(ERROR_CANCELLED);
-            HRESULT hr = open_exclusive(client, [&] { return activate(d.id); }, f.Format, minimum);
+            const bool piano=d.name.find(L"Roland Digital Piano")!=wstring::npos && f.Format.nSamplesPerSec==44100 && normal==100000;
+            HRESULT hr = open_exclusive(client, [&] { return activate(d.id); }, f.Format, piano ? normal : minimum);
             if (FAILED(hr)) {
                 if (!format_error(hr) && !period_error(hr))
                     check(hr);
@@ -321,14 +322,14 @@ class audio_engine {
                     fault(t);
             }
         };
-        priority pr;
-        stats.mmcss = pr.task != nullptr;
         bool paired = in.rate()==44100 && out.rate()==48000 && in.period==441 && out.period==480 &&
                       cfg.in.name.find(L"Roland Digital Piano")!=wstring::npos;
         if(paired) {
             auto list=devices();
             paired=std::any_of(list.begin(),list.end(),[&](auto &d){return d.id==cfg.out && d.name.find(L"SHINE")!=wstring::npos;});
         }
+        priority pr;
+        stats.mmcss = pr.task != nullptr;
         if(!paired) check(in.client->Start());
         BYTE *initial;
         check(render->GetBuffer(out.size, &initial));
@@ -347,7 +348,7 @@ class audio_engine {
                 check(render->ReleaseBuffer(out.period-pad,AUDCLNT_BUFFERFLAGS_SILENT));
                 written+=out.period-pad;
             }
-            LARGE_INTEGER due;due.QuadPart=-35500;
+            LARGE_INTEGER due;due.QuadPart=-36500;
             if(!SetWaitableTimer(timer.h,&due,0,nullptr,nullptr,FALSE))throw HRESULT_FROM_WIN32(GetLastError());
             WaitForSingleObject(timer.h,100);
             check(in.client->Start());
@@ -392,6 +393,7 @@ class audio_engine {
             last_wake = t;
             if (path.arrival)
                 control.plan(t, path.predicted, out.ms(written + n),paired);
+            double at_wake=paired?out.playout(written):0;
             double deadline = control.deadline;
             // Undo packetization and partial output blocks when converting
             // target phase into required queue depth (ms).
@@ -401,7 +403,7 @@ class audio_engine {
             };
             auto need_input = [&]() {
                 if(paired && !ring.playing_now())
-                    return control.ref && ring.frames() < n*ring.ratio()+64;
+                    return control.ref && ring.frames() < n*ring.ratio()+59;
                 return control.ref &&
                        (ring.short_block(n) || (!ring.playing_now() && prefill() < out.ms(n) + control.fir));
             };
@@ -445,14 +447,14 @@ class audio_engine {
             double fill = prefill();
             double actual=ring.queued_ms()-fill+control.target;
             double command = restart ? 0. : paired ? control.locked(actual) : control.correct(actual);
-            if(paired && restart)fill=out.ms(n)+in.ms(64)-1e-8;
+            if(paired && restart)fill=out.ms(n)+in.ms(58.5);
             bool ok = control.ref && ring.pull(n, fill, command, [&](int i, frame x) {
                 out.encode(buf + i * out.fmt.w->nBlockAlign, x);
             });
             check(render->ReleaseBuffer(n, ok && !cfg.diagnostic ? 0 : AUDCLNT_BUFFERFLAGS_SILENT));
             // The first submitted sample plays about two engine periods
             // after this wake. Predict the reference for the next block.
-            double expected = ok ? out.playout(written) : 0;
+            double expected = ok ? (paired?at_wake:out.playout(written)) : 0;
             path.predicted = expected ? expected + out.ms(n) - 2 * period : 0;
             written += n;
             if (ring.under != stats.under) {

@@ -1,0 +1,10 @@
+from pathlib import Path
+p=Path("build/current.hpp")
+s=p.read_text()
+s=s.replace('#include "record.hpp"','#include "record.hpp"\n#include "split.hpp"')
+s=s.replace('        auto drain =','        mailbox q;\n        auto drain =')
+s=s.replace('capture->GetBuffer','q.take').replace('check(capture->ReleaseBuffer(n));','++q.tail;')
+s=s.replace('out.ready.h, in.ready.h','out.ready.h, q.ready.h').replace('timer.h, in.ready.h','timer.h, q.ready.h')
+s=s.replace('        stats.running = true;', '        if(in.period!=441||in.fmt.w->nBlockAlign!=6)throw E_FAIL;\n        q.launch(in.ready.h,capture.Get());\n        stats.running = true;')
+Path("build/two.hpp").write_text(s)
+Path("build/two.cpp").write_text(Path("build/observed.cpp").read_text().replace("current.hpp","two.hpp"))

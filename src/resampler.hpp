@@ -1,6 +1,6 @@
 #pragma once
 #include <vector>
-#include <xmmintrin.h>
+#include <immintrin.h>
 #include <cmath>
 #include <algorithm>
 #include <numbers>
@@ -13,7 +13,7 @@ struct frame {
 // Both ring cursors belong to the same event thread. Hold the FIR history
 // behind the read cursor, and reserve half a kernel of future samples.
 class resampler {
-    static constexpr int phases = 512;
+    static constexpr int phases = 640;
     int half, taps;
     std::vector<float> table;
     std::vector<frame> ring;
@@ -22,6 +22,27 @@ class resampler {
     int64_t write = 0, read = 0;
     double fraction = 0;
     bool playing = false;
+    bool rational=false;
+    // At 44.1 -> 48 kHz each 160 outputs advance exactly 147 inputs.
+    // The subtable is visited in output order. No phase interpolation or
+    // accumulated floating-point phase error on a complete rational block.
+    __attribute__((target("avx2,fma")))
+    frame convolve(int start, const float* h) const {
+        __m256 a=_mm256_setzero_ps(), b=a;
+        const auto dup=_mm256_setr_epi32(0,0,1,1,2,2,3,3);
+        auto w=[&](const float* ptr) __attribute__((target("avx2,fma"))) {
+            return _mm256_permutevar8x32_ps(_mm256_castps128_ps256(_mm_loadu_ps(ptr)),dup);
+        };
+        for(int k=0;k<96;k+=8){
+            a=_mm256_fmadd_ps(w(h+k),_mm256_loadu_ps(&ring[start+k].l),a);
+            b=_mm256_fmadd_ps(w(h+k+4),_mm256_loadu_ps(&ring[start+k+4].l),b);
+        }
+        a=_mm256_add_ps(a,b);
+        auto c=_mm_add_ps(_mm256_castps256_ps128(a),_mm256_extractf128_ps(a,1));
+        c=_mm_add_ps(c,_mm_movehl_ps(c,c));
+        return {_mm_cvtss_f32(c),_mm_cvtss_f32(_mm_shuffle_ps(c,c,1))};
+    }
+
 
   public:
     int under = 0, over = 0;
@@ -31,6 +52,7 @@ class resampler {
     resampler(double in, double out)
         : half(2 * int(ceil(24 * std::max(1., in / out)))), taps(2 * half), table(taps * (phases + 1)),
           input(in), nominal(in / out) {
+        rational=in==44100 && out==48000 && __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");
         int size = 1;
         while (size < in * .25 + taps)
             size *= 2;
@@ -92,6 +114,15 @@ class resampler {
             playing = false;
             ++under;
             return false;
+        }
+        if(rational && !ppm && !fraction && n%160==0){
+            for(int i=0;i<n;i++){
+                int u=i*147;
+                put(i,convolve(int((read+u/160-half+1)&mask),table.data()+(u%160)*4*96));
+            }
+            read+=n/160*147;
+            ppm=next;
+            return true;
         }
         for (int i = 0; i < n; i++) {
             double phase = fraction * phases;
