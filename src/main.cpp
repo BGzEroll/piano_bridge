@@ -22,9 +22,6 @@ static void probe(FILE *log) {
         ++i;
         fputc('\n', log);
     }
-    i = 0;
-    for (auto &name : midi_names())
-        fprintf(log, "MIDI in %d %s\n", i++, utf8(name).c_str());
 }
 
 static double cpu(HANDLE process = GetCurrentProcess()) {
@@ -37,17 +34,6 @@ static int cli(const wstring &mode, unsigned id, DWORD duration, FILE *log) {
     if (mode == L"--probe") {
         probe(log);
         return 0;
-    }
-    if (mode == L"--midi") {
-        midi_monitor m;
-        if (auto r = m.open(id)) {
-            fprintf(log, "WinMM %u\n", r);
-            return 1;
-        }
-        Sleep(duration);
-        fprintf(log, "messages=%u last=%06lx timestamp=%lu errors=%u\n", m.messages.load(), m.last.load(),
-                m.time.load(), m.errors.load());
-        return m.errors != 0;
     }
     auto list = devices();
     if (id >= list.size() || !piano_input(list[id]))
@@ -88,7 +74,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
     wstring mode = args[1];
     unsigned id = 0, seconds = 0;
-    if (n == 5 && (mode == L"--monitor" || mode == L"--midi")) {
+    if (n == 5 && mode == L"--monitor") {
         auto number = [](const wchar_t *s, unsigned &value) {
             wchar_t *end;
             value = wcstoul(s, &end, 10);
