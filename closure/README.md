@@ -40,3 +40,7 @@ bash closure/tap.sh
 PowerShell 7 的独立工作目录下准备 data。复制 build/closure 的 power.exe、load.exe 和 closure/compare.ps1。用 power.exe 0 0 预配置，首次启动用一轮独立短测观察是否有冷启动重置。compare.ps1 只操作 PianoBridgePowerLab 下的唯一测试配置，自动触琴，请勿同时演奏。power.ps1 是设备层错误对照。fault.exe 在同一目录运行，将标准输出存为 fault.txt。desktop.cpp、icon.cpp 用同样的 MinGW 编译参数链接 shell32，分别生成 desk.exe、icon.exe。
 
 真实 GUI、模拟挂起 GUI 和混音前探针分别使用独立目录，放入自己的 PianoBridge.exe、gui.exe、data、含设备选择的 config.ini、[tray.ps1](../finalize/tray.ps1) 和离线生成的 out128.raw。用上一轮 fir128.exe 处理 lp1 的输入，首次对照沿用旧 t511 的参考。运行 gui.exe 后执行 tray.ps1，仅针对本次测试窗菜单。模拟挂起时设置 PB_TEST_FAKE=1 跳过发音。使用 [product.ps1](../finalize/product.ps1) 运行正式测试，并提供上轮 notes.exe、render.exe。readback 夹具只用于专用测试路径，先用该路径完成一次启动。此前用户已运行的安装版本没有用作破坏性故障夹具。
+
+## 部署核验
+
+GitHub 单分支重新克隆 main 064a89d，在 Linux 构建出的 396,288 字节 EXE 与 73 秒实测版本逐字节相同。SHA256 为 `5bf13b897cf6efa56ac78056daa8e78c9d3b0272bf2fe51ec0e61e96c0f0942a`。实际安装目录的 [8 秒复测](data/deployed.txt) 为 10,858 包，正常退出且无残留。用户桌面未枚举到驱动窗口，非交互桌面有两个不可见窗口。安装目录的便携配置未更改。
