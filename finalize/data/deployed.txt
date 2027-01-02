@@ -1,0 +1,4 @@
+ASIO4ALL x64 registered=1
+2 in 线路 (Roland Digital Piano) ASIO4ALL required=44100Hz_stereo_S24in32
+out* 耳机 (Feaulle SHINE) shared
+MIDI in 0 Roland Digital Piano

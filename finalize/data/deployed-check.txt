@@ -1,0 +1,8 @@
+ASIO4ALL 44100 Hz stereo S24/32 block=32 -> 48000 Hz / 2 ch / F32 480 fr hr=00000000 render=00000000
+packets=9242 frames=295744 gaps=0 blocks=669 under=0 over=0 late=0 restarts=1
+level_L/R=0.0000000/0.0000000 input/output_ppm=-24.605/-23.814 correction_rms/peak=0.000/0.000
+callback n=9241 mean/p95/p99/max=0.7256/2.99/3.01/3.0976 ms
+post_queue n=669 mean/p95/p99/max=2.1931/3.45/3.70/4.0816 ms
+render_work n=669 mean/p95/p99/max=0.0153/0.02/0.02/0.1056 ms
+asio_cpu_one_core=1.113% asio_peak_kb=14812
+cpu_one_core=0.890% rss_kb=12748 peak_kb=12856
