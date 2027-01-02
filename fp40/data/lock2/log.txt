@@ -1,0 +1,20 @@
+elapsed=3125.7650 cpu=31.250 thread=0.000 peak_kb=11804 origin=0.00000 launch=0.00000 started=0.00000
+44100 Hz / 2 ch / S24  ·  441 fr  Exclusive -> 48000 Hz / 2 ch / F32  ·  480 fr  IAudioClient3 mmcss=1 hr=00000000 time=2.66s
+ buf=441 latency_us=10000 -> buf=1056 latency_us=0 clock=384000
+samples=116865 under=0 over=0 discontinuity=0 empty_render=0 correction=0.00ppm
+input_peak_L/R=0.0000000/0.0000000
+capture/render_ppm=-16.79/-26.18
+deferred=264 resyncs=0
+resync_surplus_frames=0
+invalid_capture_timestamps=0
+capture_first_age n=265 mean/p95/p99/max=0.0036/0.00/0.01/0.0084 ms
+first_frame_residence n=264 mean/p95/p99/max=10.0318/10.66/10.67/10.6748 ms
+render_clock_lead n=264 mean/p95/p99/max=12.6092/13.29/13.29/13.3123 ms
+stream_clock_delta n=264 mean/p95/p99/max=14.0959/14.78/14.79/14.7990 ms
+wake n=265 mean/p95/p99/max=10.0002/10.68/10.69/10.7040 ms
+work n=265 mean/p95/p99/max=0.1000/0.67/0.68/0.6866 ms
+post_queue n=264 mean/p95/p99/max=1.4512/1.45/1.45/1.4512 ms
+arrival_to_wake n=264 mean/p95/p99/max=-7.3382/-6.66/-6.65/-6.6463 ms
+input_wait n=264 mean/p95/p99/max=7.3483/7.98/7.99/7.9991 ms
+padding n=264 mean/p95/p99/max=0.0000/0.00/0.00/0.0000 ms
+phase_adjusted_queue n=264 mean/p95/p99/max=-5.8869/-5.21/-5.20/-5.1951 ms

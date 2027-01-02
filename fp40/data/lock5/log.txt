@@ -1,0 +1,8 @@
+elapsed=43.7172 cpu=0.000 thread=0.000 peak_kb=11328 origin=0.00000 launch=0.00000 started=0.00000
+44100 Hz / 2 ch / S24  ·  132 fr  Exclusive ->  mmcss=0 hr=88890018 time=0.00s
+
+samples=0 under=0 over=0 discontinuity=0 empty_render=0 correction=0.00ppm
+capture/render_ppm=0.00/0.00
+deferred=0 resyncs=0
+resync_surplus_frames=0
+invalid_capture_timestamps=0
