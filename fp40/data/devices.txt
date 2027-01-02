@@ -1,0 +1,9 @@
+0 in 麦克风 (Feaulle SHINE) mix=48000 Hz / 2 ch / F32 minimum=3.000ms stereo=none
+1 in 麦克风 (Steam Streaming Microphone) mix=44100 Hz / 1 ch / F32 minimum=3.000ms stereo=44100/32-in-32/ext stereo=44100/24-in-24/ext stereo=44100/16-in-16/ext stereo=44100/16-in-16/pcm stereo=48000/32-in-32/ext stereo=48000/24-in-24/ext stereo=48000/16-in-16/ext stereo=48000/16-in-16/pcm stereo=96000/32-in-32/ext stereo=96000/24-in-24/ext stereo=96000/16-in-16/ext stereo=96000/16-in-16/pcm stereo=88200/32-in-32/ext stereo=88200/24-in-24/ext stereo=88200/16-in-16/ext stereo=88200/16-in-16/pcm stereo=192000/32-in-32/ext stereo=192000/24-in-24/ext stereo=192000/16-in-16/ext stereo=192000/16-in-16/pcm
+2 in 线路 (Roland Digital Piano) mix=44100 Hz / 2 ch / F32 minimum=3.000ms stereo=44100/24-in-24/ext
+3 out* 耳机 (Feaulle SHINE) mix=48000 Hz / 2 ch / F32 minimum=3.000ms shared_min=480
+4 out 扬声器 (Steam Streaming Speakers) mix=48000 Hz / 2 ch / F32 minimum=3.000ms shared_min=480
+5 out X41Q (NVIDIA High Definition Audio) mix=48000 Hz / 2 ch / F32 minimum=3.000ms shared_min=480
+6 out 线路 (Roland Digital Piano) mix=44100 Hz / 2 ch / F32 minimum=3.000ms shared_min=441
+7 out 扬声器 (Steam Streaming Microphone) mix=48000 Hz / 2 ch / F32 minimum=3.000ms shared_min=480
+MIDI in 0 Roland Digital Piano

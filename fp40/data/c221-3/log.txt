@@ -1,0 +1,2 @@
+frames=221 duration=50113 mode=3 size=221 freq=44100
+n=597 cpu_ms=62.500 elapsed=3006.4037 polls=1239

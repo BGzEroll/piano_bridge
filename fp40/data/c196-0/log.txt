@@ -1,0 +1,2 @@
+frames=196 duration=44444 mode=0 size=196 freq=44100
+n=696 cpu_ms=15.625 elapsed=3107.0164 polls=1392

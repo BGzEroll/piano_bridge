@@ -1,0 +1,1 @@
+mode=5 req=0 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 actual=480 size=1056 latency=0

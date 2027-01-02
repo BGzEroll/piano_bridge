@@ -1,0 +1,54 @@
+endpoint=Roland mix=44100 Hz / 2 ch / F32 period=100000 min=30000
+exact 44100 ch=2 valid=24 bits=24 float=0 plain=0
+endpoint=SHINE mix=48000 Hz / 2 ch / F32 period=100000 min=30000
+exact 48000 ch=2 valid=16 bits=16 float=0 plain=0
+exact 48000 ch=2 valid=16 bits=16 float=0 plain=1
+exact 48000 ch=2 valid=24 bits=24 float=0 plain=0
+exact 48000 ch=2 valid=24 bits=24 float=0 plain=1
+exact 48000 ch=2 valid=32 bits=32 float=0 plain=0
+exact 48000 ch=2 valid=32 bits=32 float=0 plain=1
+exact 48000 ch=2 valid=24 bits=32 float=0 plain=0
+exact 48000 ch=2 valid=32 bits=32 float=1 plain=0
+exact 48000 ch=2 valid=32 bits=32 float=1 plain=1
+mode=0 req=0 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 actual=480 size=1056 latency=0
+mode=0 req=48 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=0 req=96 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=0 req=144 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=0 req=192 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=0 req=240 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=0 req=480 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 actual=480 size=1056 latency=0
+mode=1 req=0 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 actual=480 size=1056 latency=0
+mode=1 req=48 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=1 req=96 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=1 req=144 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=1 req=192 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=1 req=240 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=1 req=480 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 actual=480 size=1056 latency=0
+mode=2 req=0 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 actual=480 size=1056 latency=0
+mode=2 req=48 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=2 req=96 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=2 req=144 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=2 req=192 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=2 req=240 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=2 req=480 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 actual=480 size=1056 latency=0
+mode=3 req=0 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 actual=480 size=1056 latency=0
+mode=3 req=48 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=3 req=96 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=3 req=144 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=3 req=192 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=3 req=240 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=3 req=480 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 actual=480 size=1056 latency=0
+mode=4 req=0 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 actual=480 size=1056 latency=0
+mode=4 req=48 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=4 req=96 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=4 req=144 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=4 req=192 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=4 req=240 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 error=88890020
+mode=4 req=480 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 actual=480 size=1056 latency=0
+mode=5 req=0 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 actual=480 size=1056 latency=0
+mode=5 req=4800 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 actual=480 size=1056 latency=0
+mode=5 req=9600 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 actual=480 size=1056 latency=0
+mode=5 req=14400 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 actual=480 size=1056 latency=0
+mode=5 req=19200 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 actual=480 size=1056 latency=0
+mode=5 req=24000 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 actual=480 size=1056 latency=0
+mode=5 req=48000 props=00000000 rate=48000 mix=48000 Hz / 2 ch / F32 default=480 step=480 min=480 max=480 actual=480 size=1056 latency=0

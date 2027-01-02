@@ -1,0 +1,14 @@
+filter=20 name=Roland Digital Piano pins=8 err=0
+ pin=0 flow=1 comm=1 instances=0/1 if=0 audio=1:2ch/24-24/44100-44100Hz
+ pin=1 flow=2 comm=3 instances=0/1 if=0 audio=1:2ch/24-24/44100-44100Hz
+sizes=72,64,40 fmt=73647561,1,5589f81
+ ext=1 access=c0000000 open ch=2 Hz=44100 loop=0 result=0 notify_query=1170/0 latency=1170 fifo=0 chip=0 codec=0 pos_query=31 wave_event=1170 wave_poll=1170 bytes=0
+ register=0
+ states=0/0/0 block=147 depth=4
+ received=898 elapsed=3007.058
+ pin=2 flow=1 comm=1 instances=0/1 if=0
+ pin=3 flow=2 comm=3 instances=0/1 if=0
+ pin=4 flow=2 comm=4 instances=0/0 if=0
+ pin=5 flow=1 comm=4 instances=0/0 if=0
+ pin=6 flow=1 comm=4 instances=0/0 if=0
+ pin=7 flow=2 comm=4 instances=0/0 if=0

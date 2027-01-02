@@ -1,0 +1,2 @@
+frames=147 duration=33333 mode=1 size=147 freq=44100
+n=897 cpu_ms=62.500 elapsed=3003.9236 polls=6440

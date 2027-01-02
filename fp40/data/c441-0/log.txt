@@ -1,0 +1,2 @@
+frames=441 duration=100000 mode=0 size=441 freq=44100
+n=310 cpu_ms=31.250 elapsed=3110.5802 polls=620

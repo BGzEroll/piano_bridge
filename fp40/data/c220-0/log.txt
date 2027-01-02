@@ -1,0 +1,2 @@
+frames=220 duration=49887 mode=0 size=220 freq=44100
+n=620 cpu_ms=15.625 elapsed=3106.7339 polls=1240

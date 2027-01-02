@@ -1,0 +1,2 @@
+frames=265 duration=60091 mode=0 size=265 freq=44100
+n=515 cpu_ms=15.625 elapsed=3106.6914 polls=1030
