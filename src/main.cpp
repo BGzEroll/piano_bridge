@@ -4,37 +4,22 @@
 static void probe(FILE *log) {
     int i = 0;
     auto dest = default_out();
+    HKEY key = nullptr;
+    auto installed =
+        RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\ASIO\\ASIO4ALL v2", 0, KEY_READ, &key) == ERROR_SUCCESS;
+    if (installed)
+        RegCloseKey(key);
+    fprintf(log, "ASIO4ALL x64 registered=%d\n", installed);
     for (auto &d : devices()) {
-        fprintf(log, "%d %s%s %s ", i++, d.playback ? "out" : "in", d.id == dest ? "*" : "",
-                utf8(d.name).c_str());
-        try {
-            auto c = activate(d.id);
-            format mix;
-            check(c->GetMixFormat(&mix.w));
-            REFERENCE_TIME minimum{};
-            check(c->GetDevicePeriod(nullptr, &minimum));
-            fprintf(log, "mix=%s minimum=%.3fms", utf8(mix.label()).c_str(), minimum / 1e4);
-            if (d.playback) {
-                ComPtr<IAudioClient3> v;
-                check(c.As(&v));
-                UINT32 def, step, lo, hi;
-                check(v->GetSharedModeEnginePeriod(mix.w, &def, &step, &lo, &hi));
-                fprintf(log, " shared_min=%u", lo);
-            } else {
-                bool found = false;
-                supported_formats(c.Get(), d.id, mix.w->nSamplesPerSec, [&](auto &f) {
-                    auto &w = f.Format;
-                    fprintf(log, " stereo=%lu/%u-in-%u/%s", w.nSamplesPerSec, valid_bits(&w),
-                            w.wBitsPerSample, w.wFormatTag == WAVE_FORMAT_PCM ? "pcm" : "ext");
-                    found = true;
-                    return false;
-                });
-                if (!found)
-                    fprintf(log, " stereo=none");
-            }
-        } catch (HRESULT hr) {
-            fprintf(log, " hr=%08lx", hr);
+        if (piano_input(d))
+            fprintf(log, "%d in %s ASIO4ALL required=44100Hz_stereo_S24in32", i, utf8(d.name).c_str());
+        else if (d.id == dest)
+            fprintf(log, "out* %s shared", utf8(d.name).c_str());
+        else {
+            ++i;
+            continue;
         }
+        ++i;
         fputc('\n', log);
     }
     i = 0;
@@ -42,9 +27,9 @@ static void probe(FILE *log) {
         fprintf(log, "MIDI in %d %s\n", i++, utf8(name).c_str());
 }
 
-static double cpu() {
+static double cpu(HANDLE process = GetCurrentProcess()) {
     FILETIME a, b, k, u;
-    GetProcessTimes(GetCurrentProcess(), &a, &b, &k, &u);
+    GetProcessTimes(process, &a, &b, &k, &u);
     auto value = [](FILETIME t) { return (t.dwHighDateTime * 4294967296. + t.dwLowDateTime) * 1e-4; };
     return value(k) + value(u);
 }
@@ -65,24 +50,36 @@ static int cli(const wstring &mode, unsigned id, DWORD duration, FILE *log) {
         return m.errors != 0;
     }
     auto list = devices();
-    auto dest = default_out();
-    if (id >= list.size() || list[id].playback || list[id].id == dest)
+    if (id >= list.size() || !piano_input(list[id]))
         return 2;
     double start = now(), base = cpu();
-    audio_engine audio({list[id], dest, true});
+    audio_engine audio;
     while (!audio.stats.error && now() - start < duration)
         Sleep(20);
     audio.finish();
     audio.stats.report(log);
     PROCESS_MEMORY_COUNTERS pm{};
     GetProcessMemoryInfo(GetCurrentProcess(), &pm, sizeof pm);
+    if (auto h = audio.capture_process()) {
+        PROCESS_MEMORY_COUNTERS child{};
+        GetProcessMemoryInfo(h, &child, sizeof child);
+        fprintf(log, "asio_cpu_one_core=%.3f%% asio_peak_kb=%lu\n", cpu(h) * 100 / (now() - start),
+                DWORD(child.PeakWorkingSetSize / 1024));
+    }
     fprintf(log, "cpu_one_core=%.3f%% rss_kb=%lu peak_kb=%lu\n", (cpu() - base) * 100 / (now() - start),
             DWORD(pm.WorkingSetSize / 1024), DWORD(pm.PeakWorkingSetSize / 1024));
-    return audio.stats.error || !audio.stats.delay.count;
+    return audio.stats.error || !audio.stats.diag->blocks || audio.stats.sink_error;
 }
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     int n;
     auto args = CommandLineToArgvW(GetCommandLineW(), &n);
+    if (n >= 2 && wstring(args[1]) == L"--asio-host") {
+        try {
+            return asio::helper(n, args);
+        } catch (HRESULT hr) {
+            return hr;
+        }
+    }
     apartment com;
     if (n == 1) {
         LocalFree(args);
