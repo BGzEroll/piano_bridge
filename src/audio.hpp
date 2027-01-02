@@ -77,6 +77,8 @@ class audio_engine {
     ui_wake *wake;
     std::thread worker;
     uint64_t cursor = 0, expected = 0;
+    double last_packet = 0;
+    bool alignment_checked = false;
     std::unique_ptr<player> sink;
     void signal() {
         if (win)
@@ -123,7 +125,18 @@ class audio_engine {
                 return;
             }
             ++cursor;
+            last_packet = p.arrival;
+            if (!alignment_checked) {
+                uint32_t bits = 0;
+                for (unsigned j = 0; j < packet_frames; j++)
+                    bits |= uint32_t(p.left[j]) | uint32_t(p.right[j]);
+                if (bits & 255)
+                    throw asio::no_input;
+                alignment_checked = bits != 0;
+            }
             if (expected && expected != p.position) {
+                if (cursor == 2)
+                    throw asio::no_input;
                 if (d)
                     ++d->gaps;
                 if (sink)
@@ -206,7 +219,7 @@ class audio_engine {
             due.QuadPart = -LONGLONG(std::max(.001, deadline - now()) * 10000);
             if (!SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE))
                 throw HRESULT_FROM_WIN32(GetLastError());
-            HANDLE ev[] = {link.stop.h, link.input.child.h, change.h, timer, link.ready.h};
+            HANDLE ev[] = {link.stop.h, link.child.h, change.h, timer, link.ready.h};
             auto &armed = link.view.data->armed;
             while (need()) {
                 armed = true;
@@ -256,26 +269,33 @@ class audio_engine {
         }
     }
     HRESULT listen() {
-        link.start();
-        if (!link.input.child.h)
-            return S_OK;
+        auto result = link.start();
+        if (result != S_OK)
+            return result;
         cursor = expected = 0;
+        alignment_checked = false;
+        last_packet = now();
         asio::handle timer(CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
                                                   TIMER_ALL_ACCESS));
         reopen();
         priority pr;
         for (;;) {
-            HANDLE ev[] = {link.stop.h, link.input.child.h, change.h,
-                           sink ? sink->out.ready.h : link.ready.h};
-            DWORD w = WaitForMultipleObjects(4, ev, FALSE, sink ? INFINITE : 30);
+            HANDLE ev[] = {link.stop.h, link.child.h, change.h, sink ? sink->out.ready.h : link.ready.h};
+            DWORD w = WaitForMultipleObjects(4, ev, FALSE, sink ? 2000 : 30);
             if (w == WAIT_TIMEOUT) {
                 drain();
+                if (sink) {
+                    sink.reset();
+                    output_status(AUDCLNT_E_DEVICE_INVALIDATED);
+                }
+                if (now() - last_packet > 1500)
+                    return asio::reset_request;
                 continue;
             }
             if (w == 0)
                 return S_OK;
             if (w == 1) {
-                auto hr = link.input.join();
+                auto hr = link.status();
                 return SUCCEEDED(hr) && WaitForSingleObject(link.stop.h, 0) != WAIT_OBJECT_0 ? E_FAIL : hr;
             }
             if (w == 2) {
@@ -288,48 +308,65 @@ class audio_engine {
                 continue;
             try {
                 play(timer.h);
+                if (now() - last_packet > 1500)
+                    return asio::reset_request;
             } catch (HRESULT hr) {
+                if (hr == asio::no_input)
+                    throw;
                 sink.reset();
                 output_status(hr);
             }
         }
     }
+    HRESULT session() {
+        HRESULT result;
+        try {
+            result = listen();
+        } catch (HRESULT hr) {
+            result = hr;
+        }
+        // Release WASAPI on the worker before its COM apartment exits.
+        sink.reset();
+        stats.running = false;
+        HRESULT cleanup = link.close();
+        return FAILED(cleanup) ? cleanup : result;
+    }
     void run() {
         try {
             apartment com;
-            HRESULT result = listen();
-            if (result == asio::reset_request) {
-                sink.reset();
+            HRESULT result = session();
+            if (result == asio::reset_request && WaitForSingleObject(link.stop.h, 0) != WAIT_OBJECT_0) {
+                signal();
                 if (stats.diag) {
                     ++stats.diag->restarts;
                     stats.diag->last = 0;
                 }
-                result = listen();
+                result = session();
             }
-            sink.reset();
             check(result);
         } catch (HRESULT hr) {
             stats.error = hr;
         }
-        stats.running = false;
+        finished = true;
         signal();
     }
 
   public:
     audio_stats stats;
+    std::atomic<bool> finished{};
+    void request_stop() { SetEvent(link.stop.h); }
     audio_engine(HWND notify = nullptr, ui_wake *ui = nullptr) : win(notify), wake(ui) {
         if (!win)
             stats.diag = std::make_unique<diagnostics>();
         worker = std::thread([this] { run(); });
     }
-    HANDLE capture_process() const { return link.input.child.h; }
+    HANDLE capture_process() const { return link.child.h; }
     void switch_output() { change.signal(); }
     void finish() {
         if (!worker.joinable())
             return;
-        SetEvent(link.stop.h);
+        request_stop();
         worker.join();
-        link.close();
     }
     ~audio_engine() { finish(); }
 };
