@@ -27,19 +27,21 @@ class resampler {
     // The subtable is visited in output order. No phase interpolation or
     // accumulated floating-point phase error on a complete rational block.
     __attribute__((target("avx2,fma"))) frame convolve(int start, const float *h) const {
-        __m256 a = _mm256_setzero_ps(), b = a;
+        __m256 a = _mm256_setzero_ps(), b = a, c = a, d = a;
         const auto dup = _mm256_setr_epi32(0, 0, 1, 1, 2, 2, 3, 3);
         auto w = [&](const float *ptr) __attribute__((target("avx2,fma"))) {
             return _mm256_permutevar8x32_ps(_mm256_castps128_ps256(_mm_loadu_ps(ptr)), dup);
         };
-        for (int k = 0; k < 96; k += 8) {
+        for (int k = 0; k < 128; k += 16) {
             a = _mm256_fmadd_ps(w(h + k), _mm256_loadu_ps(&ring[start + k].l), a);
             b = _mm256_fmadd_ps(w(h + k + 4), _mm256_loadu_ps(&ring[start + k + 4].l), b);
+            c = _mm256_fmadd_ps(w(h + k + 8), _mm256_loadu_ps(&ring[start + k + 8].l), c);
+            d = _mm256_fmadd_ps(w(h + k + 12), _mm256_loadu_ps(&ring[start + k + 12].l), d);
         }
-        a = _mm256_add_ps(a, b);
-        auto c = _mm_add_ps(_mm256_castps256_ps128(a), _mm256_extractf128_ps(a, 1));
-        c = _mm_add_ps(c, _mm_movehl_ps(c, c));
-        return {_mm_cvtss_f32(c), _mm_cvtss_f32(_mm_shuffle_ps(c, c, 1))};
+        a = _mm256_add_ps(_mm256_add_ps(a, b), _mm256_add_ps(c, d));
+        auto pair = _mm_add_ps(_mm256_castps256_ps128(a), _mm256_extractf128_ps(a, 1));
+        pair = _mm_add_ps(pair, _mm_movehl_ps(pair, pair));
+        return {_mm_cvtss_f32(pair), _mm_cvtss_f32(_mm_shuffle_ps(pair, pair, 1))};
     }
 
   public:
@@ -48,9 +50,9 @@ class resampler {
     bool playing_now() const { return playing; }
     bool short_block(int n) const { return playing && frames() < n * ratio() + half; }
     resampler(double in, double out)
-        : half(2 * int(ceil(24 * std::max(1., in / out)))), taps(2 * half), table(taps * (phases + 1)),
+        : half(2 * int(ceil(32 * std::max(1., in / out)))), taps(2 * half), table(taps * (phases + 1)),
           input(in), nominal(in / out) {
-        rational = in == 44100 && out == 48000 && taps == 96 && __builtin_cpu_supports("avx2") &&
+        rational = in == 44100 && out == 48000 && taps == 128 && __builtin_cpu_supports("avx2") &&
                    __builtin_cpu_supports("fma");
         int size = 1;
         while (size < in * .25 + taps)

@@ -99,6 +99,9 @@ inline vector<endpoint> devices() {
     }
     return result;
 }
+inline bool piano_input(const endpoint &d) {
+    return !d.playback && d.name.find(L"Roland Digital Piano") != wstring::npos;
+}
 inline vector<wstring> midi_names() {
     vector<wstring> names;
     for (UINT i = 0; i < midiInGetNumDevs(); i++) {
