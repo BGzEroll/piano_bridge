@@ -22,4 +22,3 @@ inline double used(HANDLE h=nullptr){
  return value(k)+value(u);
 }
 struct counter{double start=used(GetCurrentThread());~counter(){rec.tcpu=used(GetCurrentThread())-start;}};
-

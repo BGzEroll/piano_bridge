@@ -26,4 +26,3 @@ for t in [dig,events]:
  for r in t:print(*r)
 for name in ['real0','real1']:
  print(name,stat(np.array([r[7] for r in events if r[0]==name])))
-

@@ -98,7 +98,7 @@ struct ks_runner {
     void run(int seconds, wave_buffer b, DWORD regerr, HANDLE sig, int depth) {
         incoming.reserve(2000 * seconds);
         vector<voice> slots(depth);
-        
+
         auto send = [&](voice &v) {
             v.ov = {};
             v.ov.hEvent = v.ready.h;

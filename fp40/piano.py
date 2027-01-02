@@ -36,4 +36,3 @@ for name,file in [('real_main','traced.hpp'),('real_pair','current.hpp')]:
  (p/(name+'.hpp')).write_text('#include "record.hpp"\n#include "piano.hpp"\n'+s)
  b=Path('fp40/bench.cpp').read_text().replace('traced.hpp',name+'.hpp').replace(' audio_engine a',' detector.start(); Sleep(250); audio_engine a').replace(' a.finish();',' a.finish();detector.finish();')
  (p/(name+'.cpp')).write_text(b)
-

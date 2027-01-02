@@ -19,4 +19,3 @@ print('getbuffer',stat((i[0]-i[6])*1000),'release',stat((o[3,3:]-o[1,3:])*1000))
 for name in ['baseline','p133','runA','final']:
  i,o,m=traces(data/name)
  print(name,'theta',stat(m['phase']),'residual from block mean',np.std(m['delta']), 'mean delta',m['delta'].mean())
-

@@ -37,4 +37,3 @@ replace('            double expected = ok ? out.playout(written) : 0;', '       
 replace('                stats.work.add(cost);','''                stats.work.add(cost);
             rec.output.push_back({t,path.arrival,begin,release,expected,fill_at_restart,ring.frames(),ring.ppm,double(written-n),double(stats.samples),double(n),double(pad),double(ok),double(restart),double(stats.resyncs),control.ref,deadline,control.guard,control.input.epoch,control.feed,control.target,cost,control.input_rate.ppm,control.output_rate.ppm,double(GetCurrentProcessorNumber())});''')
 Path('build/traced.hpp').write_text(s)
-

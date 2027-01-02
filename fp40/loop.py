@@ -14,4 +14,3 @@ for name,file in [('probe_main','traced.hpp'),('probe_pair','current.hpp')]:
  (p/(name+'.hpp')).write_text('#include "loop.hpp"\n'+s)
  b=Path('fp40/bench.cpp').read_text().replace('traced.hpp',name+'.hpp').replace(' audio_engine a',' detector.start(); Sleep(250); audio_engine a').replace(' a.finish();',' a.finish();detector.finish();')
  (p/(name+'.cpp')).write_text(b)
-

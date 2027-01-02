@@ -1,5 +1,7 @@
 # PianoBridge
 
+> 当前为 `experiment/fp40` 实验分支。针对 Roland Digital Piano 与默认 SHINE 耳机实测，保留原界面和便携配置。参阅[实琴优化报告](fp40/REPORT.md)和[复现指南](fp40/README.md)。下方常规性能报告为 main 基线。
+
 Windows x64 便携式电钢琴监听工具。把钢琴的 USB 立体声音频送到 Windows 默认多媒体输出，同时显示左右电平、88 键、力度和延音踏板。音频和 MIDI 可独立使用。
 
 ![PianoBridge 在 Windows 11 上的初始界面](screenshots/light.png)

@@ -74,4 +74,3 @@ for name in ['baseline','runA','p133','lock20','final']:
   f=abs(np.fft.fftfreq(len(c),.01))
   mod.append([name,hz,rms(c),rms(np.diff(c)),np.max(abs(1200*np.log2(1+c*1e-6))),*[db(max(z[f>v])) if np.ptp(c)>0 else "no modulation" for v in [.5,2,5]]])
 save("modulation",mod)
-
