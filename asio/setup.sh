@@ -7,9 +7,9 @@ if ! git cat-file -e 3ab55a675ebffbb5c7df6d5125c9b7d90adaaef5^{commit} 2>/dev/nu
 fi
 mkdir -p build/ref
 git archive 3ab55a675ebffbb5c7df6d5125c9b7d90adaaef5 fp40 |tar --exclude='fp40/data' -xf - -C build/ref
-cp -r src build/ref/
-cmake -S . -B build/win -G Ninja -DCMAKE_TOOLCHAIN_FILE=tools/windows.cmake -DCMAKE_BUILD_TYPE=Release
-cmake --build build/win
+git archive dfee907 src tools/windows.cmake CMakeLists.txt tests |tar -xf - -C build/ref
+cmake -S build/ref -B build/asio-ref -G Ninja -DCMAKE_TOOLCHAIN_FILE=tools/windows.cmake -DCMAKE_BUILD_TYPE=Release
+cmake --build build/asio-ref
 (
 cd build/ref
 bash fp40/current.sh
@@ -23,4 +23,4 @@ test -s build/probe_pair.exe && test -s build/real_pair.exe
 )
 python3 asio/combo.py
 bash asio/build.sh probe reader hybrid sessions
-sha256sum build/win/PianoBridge.exe build/hybrid.exe
+sha256sum build/asio-ref/PianoBridge.exe build/hybrid.exe
