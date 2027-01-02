@@ -1,0 +1,10 @@
+reopen=1 same_host=1 capture=1 render=00000000
+reopen=2 same_host=1 capture=1 render=00000000
+reopen=3 same_host=1 capture=1 render=00000000
+reopen=4 same_host=1 capture=1 render=00000000
+ASIO4ALL 44100 Hz stereo S24/32 block=32 -> 48000 Hz / 2 ch / F32 480 fr hr=00000000 render=00000000
+packets=8523 frames=272736 gaps=0 blocks=608 under=0 over=0 late=0 restarts=1
+level_L/R=0.0000000/0.0000000 input/output_ppm=0.000/0.000 correction_rms/peak=20.229/63.630
+callback n=8522 mean/p95/p99/max=0.7256/3.00/3.01/3.3401 ms
+post_queue n=608 mean/p95/p99/max=2.1471/3.33/3.61/4.1043 ms
+render_work n=608 mean/p95/p99/max=0.0174/0.03/0.04/0.0770 ms

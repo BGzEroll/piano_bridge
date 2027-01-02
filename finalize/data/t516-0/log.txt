@@ -1,0 +1,3 @@
+elapsed=7747.812800 cpu_ms=140.625000 external=0
+last_fault=0
+launch=47542396.037700 returned=47542398.987200 callbacks=735 faults=0 xruns=0

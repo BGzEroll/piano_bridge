@@ -1,0 +1,10 @@
+child_running=1 visible=1
+tray_note_ch0_correlation=0.999999
+tray_note_ch1_correlation=1.000000
+min_hidden=1 host_same=1
+tray_restore=1
+close_hidden=1
+second_exit=0 restored=1 host_same=1
+input_closed=1
+input_restored=1
+tray_exit=True

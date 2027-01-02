@@ -1,0 +1,4 @@
+ws_bytes min avg max first last 27828224 27859841.4 27889664 27885568 27828224
+private_bytes min avg max first last 6995968 7064265.3 7131136 7131136 6995968
+handles min avg max first last 432 432.0 432 432 432
+combined_cpu_pct 0.9556
