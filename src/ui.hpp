@@ -184,11 +184,7 @@ class window : canvas {
         names[0] = {L"关闭"};
         names[1] = {L"关闭"};
         selected[0] = selected[1] = 0;
-        for (auto &d : endpoint_list)
-            if (d.playback && d.id == selected_id[0])
-                selected_id[0].clear();
-        std::erase_if(endpoint_list, [](const endpoint &d) { return d.playback; });
-
+        std::erase_if(endpoint_list, [](const endpoint &d) { return !piano_input(d); });
         for (auto &d : endpoint_list) {
             names[0].push_back(d.name);
             if (d.id == selected_id[0])
@@ -200,13 +196,13 @@ class window : canvas {
                 selected[1] = names[1].size() - 1;
         }
         inputs = std::move(endpoint_list);
-        if (!selected[0] || output != dest)
+        if (!selected[0])
             stop_audio();
+        if (audio && output != dest)
+            audio->switch_output();
         output = dest;
-        if (!audio && selected[0] && !dest.empty() && SUCCEEDED(audio_failure)) {
-            audio = std::make_unique<audio_engine>(
-                audio_config{inputs[selected[0] - 1], dest, false, win, &wake});
-        }
+        if (!audio && selected[0] && SUCCEEDED(audio_failure))
+            audio = std::make_unique<audio_engine>(win, &wake);
         if (!selected[1])
             midi.reset();
         if (!midi && selected[1]) {
@@ -240,31 +236,34 @@ class window : canvas {
         bool alive = i ? bool(midi) : connected;
         text(i ? L"MIDI 输入" : L"音频输入", 28, y - 20, 118, 14, ink, true);
         wstring status = alive ? L"监听中" : !selected[i] ? L"等待连接" : L"未连接";
-        if (!i && selected[i] && !alive) {
-            switch (audio_failure) {
+        if (!i && selected[i]) {
+            HRESULT hr = audio ? audio->stats.sink_error.load() : audio_failure;
+            if (FAILED(hr))
+                alive = false;
+            switch (hr) {
             case S_OK:
-                status = output.empty() ? L"无输出" : L"检测中";
+                status = alive ? L"监听中" : L"检测中";
                 break;
-            case AUDCLNT_E_UNSUPPORTED_FORMAT:
-                status = L"无独占双声道";
+            case REGDB_E_CLASSNOTREG:
+                status = L"未装 ASIO4ALL";
+                break;
+            case asio::no_input:
+                status = L"输入不可用";
+                break;
+            case asio::reset_request:
+                status = L"驱动已重置";
+                break;
+            case HRESULT_FROM_WIN32(ERROR_NOT_FOUND):
+                status = L"无输出";
                 break;
             case HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED):
                 status = L"输出非立体声";
-                break;
-            case AUDCLNT_E_DEVICE_IN_USE:
-                status = L"设备占用";
-                break;
-            case AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED:
-                status = L"禁止独占";
-                break;
-            case AUDCLNT_E_BUFFER_ERROR:
-                status = L"时序不稳定";
                 break;
             case E_ACCESSDENIED:
                 status = L"访问被拒";
                 break;
             default:
-                status = L"启动失败";
+                status = audio ? L"输出不可用" : L"ASIO 启动失败";
                 break;
             }
         }
@@ -494,10 +493,9 @@ class window : canvas {
             return 0;
         }
         case WM_APP + 3:
-            if (audio && audio->stats.error) {
+            if (audio && audio->stats.error)
                 stop_audio(audio->stats.error.load());
-                paint_later();
-            }
+            paint_later();
             return 0;
         case WM_APP + 2:
             SetTimer(win, 2, 250, nullptr);
@@ -508,8 +506,10 @@ class window : canvas {
             break;
         case WM_TIMER:
             KillTimer(win, 2);
-            if (audio_failure == AUDCLNT_E_DEVICE_INVALIDATED)
+            if (audio_failure == asio::no_input || audio_failure == asio::reset_request)
                 audio_failure = S_OK;
+            if (audio && audio->stats.sink_error == AUDCLNT_E_DEVICE_INVALIDATED)
+                audio->switch_output();
             refresh();
             return 0;
         case WM_MOUSEMOVE:
