@@ -1,5 +1,7 @@
 # PianoBridge
 
+> 本分支为 `experiment/asio`。参阅 [ASIO4ALL 实琴对照](asio/REPORT.md) 和 [复现指南](asio/README.md)。实验宿主独立构建，应用保持主线实现。
+
 Windows x64 便携式电钢琴监听工具。把钢琴的 USB 立体声音频送到 Windows 默认多媒体输出，同时显示左右电平、88 键、力度和延音踏板。音频和 MIDI 可独立使用。
 
 ![PianoBridge 在 Windows 11 上的初始界面](screenshots/light.png)
