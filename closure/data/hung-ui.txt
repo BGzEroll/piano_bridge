@@ -1,0 +1,13 @@
+child_running=1 visible=1
+min_hidden=1 host_same=1
+tray_restore=1
+close_hidden=1
+second_exit=0 restored=1 host_same=1
+select_off_ms=5.648
+ui_responsive=1
+input_closed=0
+input_restored=1
+piano_icon=00000000
+public_host_windows=0
+private_host_windows=0 visible=0
+tray_exit=True

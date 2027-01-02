@@ -1,0 +1,3 @@
+class=㑁呁慲y visible=0
+class=IME visible=0
+icons_found=0

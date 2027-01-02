@@ -1,0 +1,4 @@
+channel=0 before_mix_corr=0.99987894 amplitude_ratio=1.00002535
+channel=1 before_mix_corr=0.99992432 amplitude_ratio=1.00006820
+channel=0 before_mix_corr=0.99987894 amplitude_ratio=1.00002535
+channel=1 before_mix_corr=0.99992432 amplitude_ratio=1.00006820

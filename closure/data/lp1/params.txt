@@ -1,0 +1,4 @@
+mode=0 seed=810 loaded=False
+when=before app=00000000 device=80000000 frames=32
+when=running app=00000000 device=80000000 frames=32
+when=after app=00000000 device=80000000 frames=32

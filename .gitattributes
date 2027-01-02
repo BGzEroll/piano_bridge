@@ -1,2 +1,3 @@
 asio/data/** -text -diff
 finalize/data/** -text -diff
+closure/data/** -text -diff

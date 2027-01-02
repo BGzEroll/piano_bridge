@@ -1,0 +1,23 @@
+normal hr=00000000 duration=305.99 released=1 resets=0
+rapid hr=00000000 duration=31.51 released=1 resets=0
+rapid hr=00000000 duration=49.53 released=1 resets=0
+rapid hr=00000000 duration=34.88 released=1 resets=0
+rapid hr=00000000 duration=48.48 released=1 resets=0
+rapid hr=00000000 duration=32.53 released=1 resets=0
+rapid hr=00000000 duration=48.98 released=1 resets=0
+rapid hr=00000000 duration=30.13 released=1 resets=0
+rapid hr=00000000 duration=32.65 released=1 resets=0
+rapid_handles=172/172
+config_hang hr=800705b4 duration=5023.53 released=1 resets=0
+start_hang hr=800705b4 duration=5049.87 released=1 resets=0
+stop_hang hr=800705b4 duration=1325.47 released=1 resets=0
+cancel hr=800705b4 duration=1215.94 released=1 resets=0
+config_exit hr=80004005 duration=26.34 released=1 resets=0
+start_exit hr=80004005 duration=31.47 released=1 resets=0
+exit hr=8000ffff duration=173.12 released=1 resets=0
+reset hr=80040201 duration=72.51 released=1 resets=1
+stalled hr=80040201 duration=3069.70 released=1 resets=1
+align hr=80040202 duration=62.26 released=1 resets=0
+step hr=80040202 duration=70.65 released=1 resets=0
+abrupt_parent_config released=1
+abrupt_parent_capture released=1
