@@ -7,7 +7,7 @@ static std::string scenario;
 static HRESULT fake(int argc, wchar_t **args) {
     BOOL managed = FALSE;
     IsProcessInJob(GetCurrentProcess(), nullptr, &managed);
-    if (!managed || FindWindowW(L"Shell_TrayWnd", nullptr))
+    if (!managed)
         return E_UNEXPECTED;
     if (argc == 2) {
         if (scenario == "config_hang" || scenario == "cancel" || scenario == "config_orphan")
