@@ -37,6 +37,14 @@ struct capture_ring {
         }
         published.store(index + 1, std::memory_order_release);
     }
+    // The reader can be lapped while waiting for a render event. Check the
+    // producer's latest QPC stamp without consuming or copying a packet.
+    bool stalled(double now_ms, double started_ms) const {
+        auto count = published.load(std::memory_order_acquire);
+        double last =
+            count ? slots[(count - 1) % capacity].arrival.load(std::memory_order_acquire) : started_ms;
+        return now_ms - last > 1500 && published.load(std::memory_order_acquire) == count;
+    }
     bool read(uint64_t index, packet &dest) const {
         auto count = published.load(std::memory_order_acquire);
         if (index >= count || count - index >= capacity)

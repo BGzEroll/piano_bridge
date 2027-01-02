@@ -77,7 +77,6 @@ class audio_engine {
     ui_wake *wake;
     std::thread worker;
     uint64_t cursor = 0, expected = 0;
-    double last_packet = 0;
     bool alignment_checked = false;
     std::unique_ptr<player> sink;
     void signal() {
@@ -125,7 +124,6 @@ class audio_engine {
                 return;
             }
             ++cursor;
-            last_packet = p.arrival;
             if (!alignment_checked) {
                 uint32_t bits = 0;
                 for (unsigned j = 0; j < packet_frames; j++)
@@ -274,7 +272,7 @@ class audio_engine {
             return result;
         cursor = expected = 0;
         alignment_checked = false;
-        last_packet = now();
+        const double started = now();
         asio::handle timer(CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
                                                   TIMER_ALL_ACCESS));
         reopen();
@@ -282,34 +280,32 @@ class audio_engine {
         for (;;) {
             HANDLE ev[] = {link.stop.h, link.child.h, change.h, sink ? sink->out.ready.h : link.ready.h};
             DWORD w = WaitForMultipleObjects(4, ev, FALSE, sink ? 2000 : 30);
-            if (w == WAIT_TIMEOUT) {
-                drain();
-                if (sink) {
-                    sink.reset();
-                    output_status(AUDCLNT_E_DEVICE_INVALIDATED);
-                }
-                if (now() - last_packet > 1500)
-                    return asio::reset_request;
-                continue;
-            }
             if (w == 0)
                 return S_OK;
             if (w == 1) {
                 auto hr = link.status();
                 return SUCCEEDED(hr) && WaitForSingleObject(link.stop.h, 0) != WAIT_OBJECT_0 ? E_FAIL : hr;
             }
+            if (w == WAIT_FAILED)
+                throw E_FAIL;
+            if (link.view.data->stalled(now(), started))
+                return asio::reset_request;
+            if (w == WAIT_TIMEOUT) {
+                drain();
+                if (sink) {
+                    sink.reset();
+                    output_status(AUDCLNT_E_DEVICE_INVALIDATED);
+                }
+                continue;
+            }
             if (w == 2) {
                 reopen();
                 continue;
             }
-            if (w != 3)
-                throw E_FAIL;
             if (!sink)
                 continue;
             try {
                 play(timer.h);
-                if (now() - last_packet > 1500)
-                    return asio::reset_request;
             } catch (HRESULT hr) {
                 if (hr == asio::no_input)
                     throw;
