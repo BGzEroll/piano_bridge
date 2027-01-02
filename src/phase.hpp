@@ -106,7 +106,7 @@ struct phase_control {
         input.add(pos, time, input_rate.ppm);
     }
     void cost(double ms) { work = std::max(work * std::exp(-period / 3000), std::min(ms, .25 * period)); }
-    void plan(double t, double predicted, double pos,bool paired=false) {
+    void plan(double t, double predicted, double pos, bool paired = false) {
         double obs = predicted > 0 && std::abs(predicted - t) < .45 * period ? predicted : t;
         output_rate.add(pos, obs);
         output.add(pos, obs, output_rate.ppm);
@@ -154,18 +154,19 @@ struct phase_control {
     }
     // Estimate relative phase in one-second windows. USB completion
     // quantization should not modulate the pitch of synchronous streams.
-    double sum_phase=0,anchor=0,trim=0;
-    int paired_blocks=0;
-    double locked(double actual){
-        sum_phase+=actual;
-        if(++paired_blocks%100==0){
-            double x=sum_phase/100;
-            sum_phase=0;
-            if(paired_blocks<=300)anchor=x;
-            double e=x-anchor;
-            trim=std::abs(e)<.20 ? 0. : feed+std::clamp((e-std::copysign(.20,e))*150.,-75.,75.);
+    double sum_phase = 0, anchor = 0, trim = 0;
+    unsigned paired_blocks = 0;
+    double locked(double actual) {
+        sum_phase += actual;
+        if (++paired_blocks % 100 == 0) {
+            double x = sum_phase / 100;
+            sum_phase = 0;
+            if (paired_blocks <= 300)
+                anchor = x;
+            double e = x - anchor;
+            trim = std::abs(e) < .20 ? 0. : feed + std::clamp((e - std::copysign(.20, e)) * 150., -75., 75.);
         }
-        ratio+=(trim-ratio)*.01;
+        ratio += (trim - ratio) * .01;
         return ratio;
     }
     double correct(double actual) {

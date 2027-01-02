@@ -5,7 +5,7 @@ data=Path(__file__).parent/'data'
 def save(name,tab):
  with open(data.parent/(name+'.csv'),'w') as f:
   w=csv.writer(f,lineterminator='\n')
-  for r in tab:w.writerow([round(x,6) if isinstance(x,float) else x for x in r])
+  for r in tab:w.writerow([round(x,12) if isinstance(x,float) else x for x in r])
 def read(f,n):return np.fromfile(f,dtype='<f8').reshape(-1,n).T
 def stat(x):return [x.mean(),*np.percentile(x,[50,95,99,100])]
 def summary():
