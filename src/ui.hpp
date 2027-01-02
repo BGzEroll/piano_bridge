@@ -44,7 +44,8 @@ class window : canvas {
     ComPtr<IMMDeviceEnumerator> monitor;
     ComPtr<changes> listener;
     ui_wake wake;
-    std::unique_ptr<audio_engine> audio;
+    std::unique_ptr<audio_engine> audio, retiring;
+    bool exiting = false;
     std::unique_ptr<midi_monitor> midi;
     vector<endpoint> inputs;
     vector<wstring> names[2];
@@ -170,8 +171,18 @@ class window : canvas {
         strength = pressure = 0;
     }
     HRESULT audio_failure = S_OK;
+    void start_audio() {
+        if (!exiting && !retiring && !audio && selected[0] && SUCCEEDED(audio_failure))
+            audio = std::make_unique<audio_engine>(win, &wake);
+    }
     void stop_audio(HRESULT error = S_OK) {
-        audio.reset();
+        if (audio) {
+            audio->request_stop();
+            if (audio->finished)
+                audio.reset();
+            else
+                retiring = std::move(audio);
+        }
         connected = false;
         audio_failure = error;
         levels[0] = levels[1] = peaks[0] = peaks[1] = 0;
@@ -201,8 +212,7 @@ class window : canvas {
         if (audio && output != dest)
             audio->switch_output();
         output = dest;
-        if (!audio && selected[0] && SUCCEEDED(audio_failure))
-            audio = std::make_unique<audio_engine>(win, &wake);
+        start_audio();
         if (!selected[1])
             midi.reset();
         if (!midi && selected[1]) {
@@ -249,6 +259,9 @@ class window : canvas {
                 break;
             case asio::no_input:
                 status = L"输入不可用";
+                break;
+            case HRESULT_FROM_WIN32(ERROR_TIMEOUT):
+                status = L"ASIO 超时";
                 break;
             case asio::reset_request:
                 status = L"驱动已重置";
@@ -386,6 +399,10 @@ class window : canvas {
         ShowWindow(win, SW_HIDE);
     }
     void restore() {
+        if (exiting) {
+            exiting = false;
+            refresh();
+        }
         if (!IsWindowVisible(win)) {
             if (midi)
                 for (auto &pulse : midi->strikes)
@@ -412,8 +429,13 @@ class window : canvas {
         DestroyMenu(m);
         if (cmd == 1)
             restore();
-        if (cmd == 2)
-            DestroyWindow(win);
+        if (cmd == 2) {
+            exiting = true;
+            hide();
+            stop_audio();
+            if (!retiring)
+                DestroyWindow(win);
+        }
     }
     void size_for(UINT dpi, int x, int y) {
         scale = dpi / 96.f;
@@ -493,7 +515,17 @@ class window : canvas {
             return 0;
         }
         case WM_APP + 3:
-            if (audio && audio->stats.error)
+            // Re-selecting while the driver shuts down only changes the
+            // desired input. Never let two hosts race for the endpoint.
+            if (retiring && retiring->finished) {
+                retiring.reset();
+                if (exiting) {
+                    DestroyWindow(win);
+                    return 0;
+                }
+                start_audio();
+            }
+            if (audio && audio->finished && audio->stats.error)
                 stop_audio(audio->stats.error.load());
             paint_later();
             return 0;
@@ -633,8 +665,10 @@ class window : canvas {
         RegisterClass(&c);
         if (!CreateWindowEx(WS_EX_APPWINDOW, c.lpszClassName, L"PianoBridge",
                             WS_POPUP | WS_MINIMIZEBOX | WS_SYSMENU, 0, 0, width, height, nullptr, nullptr,
-                            c.hInstance, this))
+                            c.hInstance, this)) {
+            CloseHandle(instance);
             return 1;
+        }
         RECT r;
         SystemParametersInfoW(SPI_GETWORKAREA, 0, &r, 0);
         auto dpi = GetDpiForWindow(win);
@@ -647,6 +681,8 @@ class window : canvas {
             MSG msg;
             while (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE)) {
                 if (msg.message == WM_QUIT) {
+                    audio.reset();
+                    retiring.reset();
                     CloseHandle(instance);
                     return 0;
                 }
