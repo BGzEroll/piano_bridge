@@ -43,12 +43,12 @@ struct stream {
         check(client->GetService(IID_PPV_ARGS(&clock)));
         check(clock->GetFrequency(&frequency));
     }
-    void open_input(const endpoint &d, HANDLE stop) {
+    void open_input(const endpoint &d, HANDLE stop, wstring &description) {
         auto probe = activate(d.id);
         format mix;
         check(probe->GetMixFormat(&mix.w));
-        REFERENCE_TIME minimum{};
-        check(probe->GetDevicePeriod(nullptr, &minimum));
+        REFERENCE_TIME normal{}, minimum{};
+        check(probe->GetDevicePeriod(&normal, &minimum));
         HRESULT failure = AUDCLNT_E_UNSUPPORTED_FORMAT;
         supported_formats(probe.Get(), d.id, mix.w->nSamplesPerSec, [&](auto &f) {
             if (WaitForSingleObject(stop, 0) == WAIT_OBJECT_0)
@@ -69,18 +69,30 @@ struct stream {
         });
         if (!client)
             throw failure;
-        check(client->SetEventHandle(ready.h));
-        check(client->GetBufferSize(&size));
-        period = size;
         exclusive = true;
+        auto trial = [&]() {
+            check(client->SetEventHandle(ready.h));
+            check(client->GetBufferSize(&size));
+            period = size;
+            description = describe();
+            return validate(stop, normal);
+        };
+        if (!trial()) {
+            if (normal <= minimum || ms(size) >= normal * .0001)
+                throw HRESULT(AUDCLNT_E_BUFFER_ERROR);
+            check(open_exclusive(client, [&] { return activate(d.id); }, *fmt.w, normal));
+            ResetEvent(ready.h);
+            if (!trial())
+                throw HRESULT(AUDCLNT_E_BUFFER_ERROR);
+        }
         check(client->GetStreamLatency(&latency));
     }
-    void validate(HANDLE stop) {
+    bool validate(HANDLE stop, REFERENCE_TIME normal) {
         ComPtr<IAudioCaptureClient> reader;
         check(client->GetService(IID_PPV_ARGS(&reader)));
         const double expected = ms(size);
-        unsigned packets = 0, irregular = 0;
-        double start = now(), last = 0;
+        capture_trial trial;
+        double start = now();
         HANDLE events[] = {stop, ready.h};
         check(client->Start());
         while (now() - start < 350) {
@@ -99,21 +111,19 @@ struct stream {
                 check(hr);
                 double t = now();
                 check(reader->ReleaseBuffer(frames));
-                if (packets > 2 &&
-                    (frames != size || t - last < .45 * expected || t - last > 1.8 * expected ||
-                     (flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY)))
-                    ++irregular;
-                ++packets;
-                last = t;
+                trial.observe(t, expected,
+                              frames != size || (flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY));
             }
-            if (irregular > 2)
+            if (trial.irregular > 2)
                 break;
         }
         check(client->Stop());
-        if (irregular > 2 || packets * expected < 300) {
+        if (trial.irregular > 2 && trial.batched(normal, rate()))
+            return false;
+        if (trial.irregular > 2 || trial.packets * expected < 300)
             throw HRESULT(AUDCLNT_E_BUFFER_ERROR);
-        }
         check(client->Reset());
+        return true;
     }
     wstring describe() const {
         return fmt.label() + L"  ·  " + std::to_wstring(period) + L" fr" +
@@ -164,6 +174,8 @@ struct audio_stats {
         fprintf(f, "%s\n", utf8(extra).c_str());
         fprintf(f, "samples=%llu under=%d over=%d discontinuity=%d empty_render=%d correction=%.2fppm\n",
                 (unsigned long long)samples, under, over, gap, late, correction);
+        if (samples)
+            fprintf(f, "input_peak_L/R=%.7f/%.7f\n", level[0].load(), level[1].load());
         fprintf(f, "capture/render_ppm=%.2f/%.2f\n", in_ppm, out_ppm);
         fprintf(f, "deferred=%d resyncs=%d\n", deferred, resyncs);
         fprintf(f, "resync_surplus_frames=%.0f\n", skipped);
@@ -220,9 +232,7 @@ class audio_engine {
         stream in, out;
         ComPtr<IAudioCaptureClient> capture;
         ComPtr<IAudioRenderClient> render;
-        in.open_input(cfg.in, stop.h);
-        stats.input = in.describe();
-        in.validate(stop.h);
+        in.open_input(cfg.in, stop.h, stats.input);
         out.open_output(cfg.out);
         check(in.client->GetService(IID_PPV_ARGS(&capture)));
         check(out.client->GetService(IID_PPV_ARGS(&render)));

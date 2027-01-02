@@ -106,6 +106,30 @@ HRESULT open_exclusive(Client &client, Activate create, WAVEFORMATEX &w, REFEREN
     return hr;
 }
 
+// Some USB drivers accept a fractional minimum period but deliver several
+// short buffers together on the endpoint's normal clock. Only retry a
+// measured burst cadence, and only if it maps to a whole number of frames.
+struct capture_trial {
+    unsigned packets = 0, irregular = 0, burst = 0;
+    double last = 0, longest = 0;
+    void observe(double t, double expected, bool broken) {
+        double dt = t - last;
+        if (packets > 2) {
+            if (dt < .45 * expected)
+                ++burst;
+            longest = std::max(longest, dt);
+            if (broken || dt < .45 * expected || dt > 1.8 * expected)
+                ++irregular;
+        }
+        last = t;
+        ++packets;
+    }
+    bool batched(REFERENCE_TIME normal, unsigned rate) const {
+        return burst >= 2 && normal <= 100000 && normal * rate % 10000000 == 0 &&
+               std::abs(longest - normal * .0001) < 1;
+    }
+};
+
 inline float decode_pcm(const BYTE *p, int bytes, int valid) {
     int32_t x = 0;
     memcpy(reinterpret_cast<BYTE *>(&x) + 4 - bytes, p, bytes);

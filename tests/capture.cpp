@@ -29,6 +29,15 @@ struct handle {
     fake_client *operator->() const { return p; }
 };
 int main() {
+    capture_trial usb;
+    for (double t : {17., 17.02, 17.04, 27., 27.02, 27.04, 37., 37.02, 37.04})
+        usb.observe(t, 132000. / 44100, false);
+    expect(usb.irregular > 2 && usb.batched(100000, 44100));
+    expect(!usb.batched(50000, 44100));
+    capture_trial regular;
+    for (int i = 0; i < 35; i++)
+        regular.observe(17 + i * 10., 10, false);
+    expect(!regular.irregular && !regular.batched(100000, 44100));
     auto f = pcm_format{44100, 32, 24}.wave(false);
     expect(valid_bits(&f.Format) == 24 && f.Format.nBlockAlign == 8);
     for (HRESULT hr :
