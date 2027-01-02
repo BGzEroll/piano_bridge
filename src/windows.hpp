@@ -29,16 +29,6 @@ struct event {
     ~event() { CloseHandle(h); }
     void signal() { SetEvent(h); }
 };
-// Signal at most once between frames. The UI disarms this while hidden.
-struct ui_wake {
-    event changed;
-    std::atomic<bool> armed{};
-    void signal() {
-        if (armed.load(std::memory_order_relaxed) && armed.exchange(false))
-            changed.signal();
-    }
-};
-
 struct priority {
     DWORD index{};
     HANDLE task = AvSetMmThreadCharacteristicsW(L"Pro Audio", &index);
@@ -101,15 +91,6 @@ inline vector<endpoint> devices() {
 }
 inline bool piano_input(const endpoint &d) {
     return !d.playback && d.name.find(L"Roland Digital Piano") != wstring::npos;
-}
-inline vector<wstring> midi_names() {
-    vector<wstring> names;
-    for (UINT i = 0; i < midiInGetNumDevs(); i++) {
-        MIDIINCAPSW c{};
-        midiInGetDevCapsW(i, &c, sizeof c);
-        names.emplace_back(c.szPname);
-    }
-    return names;
 }
 inline unsigned valid_bits(const WAVEFORMATEX *w) {
     if (w->wFormatTag == WAVE_FORMAT_EXTENSIBLE && w->cbSize >= 22) {

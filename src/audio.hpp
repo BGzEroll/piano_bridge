@@ -14,7 +14,6 @@ struct diagnostics {
     wstring output;
 };
 struct audio_stats {
-    std::atomic<float> level[2]{};
     std::atomic<HRESULT> error{}, sink_error{};
     std::atomic<bool> running{};
     std::unique_ptr<diagnostics> diag;
@@ -24,8 +23,7 @@ struct audio_stats {
                 utf8(d.output).c_str(), error.load(), sink_error.load());
         fprintf(f, "packets=%llu frames=%llu gaps=%d blocks=%u under=%d over=%d late=%d restarts=%d\n",
                 d.packets, d.packets * packet_frames, d.gaps, d.blocks, d.under, d.over, d.late, d.restarts);
-        fprintf(f, "level_L/R=%.7f/%.7f input/output_ppm=%.3f/%.3f correction_rms/peak=%.3f/%.3f\n",
-                level[0].load(), level[1].load(), d.in_ppm, d.out_ppm,
+        fprintf(f, "input/output_ppm=%.3f/%.3f correction_rms/peak=%.3f/%.3f\n", d.in_ppm, d.out_ppm,
                 std::sqrt(d.energy / std::max(1u, d.blocks)), d.peak_ppm);
         d.intervals.print(f, "callback");
         d.fill.print(f, "post_queue");
@@ -74,7 +72,6 @@ class audio_engine {
     asio::connection link;
     event change;
     HWND win;
-    ui_wake *wake;
     std::thread worker;
     uint64_t cursor = 0, expected = 0;
     bool alignment_checked = false;
@@ -110,7 +107,6 @@ class audio_engine {
         const auto end = src.published.load(std::memory_order_acquire);
         if (end == cursor)
             return;
-        frame peaks{};
         auto d = stats.diag.get();
         while (cursor < end) {
             packet p;
@@ -147,38 +143,23 @@ class audio_engine {
                     d->intervals.add(p.arrival - d->last);
                 d->last = p.arrival;
             }
-            auto sample = [&](int i) {
-                frame v{p.left[i] / 2147483648.f, p.right[i] / 2147483648.f};
-                peaks.l = std::max(peaks.l, fabsf(v.l));
-                peaks.r = std::max(peaks.r, fabsf(v.r));
-                return v;
-            };
             if (sink) {
                 sink->sync.arrive(double(expected) * 1000 / input_rate, p.arrival);
                 auto &fifo = *sink->fifo;
                 auto over = fifo.over;
-                fifo.push(packet_frames, sample);
+                fifo.push(packet_frames,
+                          [&](int i) { return frame{p.left[i] / 2147483648.f, p.right[i] / 2147483648.f}; });
                 if (over != fifo.over) {
                     if (d)
                         ++d->over;
                     sink->reset();
                 }
-            } else {
-                for (unsigned i = 0; i < packet_frames; i++)
-                    sample(i);
             }
-        }
-        for (int i = 0; i < 2; i++) {
-            float v = i ? peaks.r : peaks.l;
-            if (v > stats.level[i].load(std::memory_order_relaxed))
-                stats.level[i].store(v, std::memory_order_relaxed);
         }
         if (!stats.running.load(std::memory_order_relaxed)) {
             stats.running = true;
             signal();
         }
-        if (wake && std::max(peaks.l, peaks.r) > .001f)
-            wake->signal();
     }
     void play(HANDLE timer) {
         auto &s = *sink;
@@ -351,7 +332,7 @@ class audio_engine {
     audio_stats stats;
     std::atomic<bool> finished{};
     void request_stop() { SetEvent(link.stop.h); }
-    audio_engine(HWND notify = nullptr, ui_wake *ui = nullptr) : win(notify), wake(ui) {
+    explicit audio_engine(HWND notify = nullptr) : win(notify) {
         if (!win)
             stats.diag = std::make_unique<diagnostics>();
         worker = std::thread([this] { run(); });
