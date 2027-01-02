@@ -10,7 +10,43 @@ static void expect(bool ok, std::source_location where = std::source_location::c
     }
 }
 
+static void paired_audio() {
+    audio_path p(44100, 48000, 441, 480);
+    auto &r = p.ring;
+    auto &c = p.control;
+    // One packet per cycle, delivered after the render wake. Run through
+    // ring wrap and past the generic controller's 4.5 s startup interval.
+    auto source = [](int) { return frame{.5f, -.25f}; };
+    r.push(441, source);
+    c.arrive(0, 9996, 9996);
+    for (int i = 1; i <= 600; ++i) {
+        double t = 9990. + 10 * i;
+        c.plan(t, t, i * 10., true);
+        double arrival = t + 6 + (i % 2 ? .1 : -.1);
+        expect(arrival < c.deadline);
+        c.arrive(i * 10., arrival, arrival);
+        r.push(441, source);
+        double actual = r.queued_ms() - 10 - (c.input.epoch - c.ref);
+        double spare = (r.frames() - 480 * r.ratio() - r.lookahead() - 1) / 44.1;
+        double cmd = r.playing_now() ? c.locked(actual, spare) : 0.;
+        expect(cmd == 0 && c.reduction == 0);
+        expect(r.pull(480, 10 + 58.5 / 44.1, cmd, [](int, frame x) {
+            expect(std::abs(x.l - .5f) < 1e-6 && std::abs(x.r + .25f) < 1e-6);
+        }));
+        expect(std::abs(r.frames() - 59) < 1e-7);
+    }
+    expect(!r.under && !r.over);
+    // A positive trim must respect the remaining FIR lookahead.
+    for (int i = 0; i < 200; ++i)
+        c.locked(c.anchor + 1, .001);
+    expect(c.ratio > 0 && c.ratio <= 1.);
+    expect(c.locked(c.anchor + 1, 0) == 0);
+    p.reset();
+    expect(!c.paired_blocks && !c.trim && !c.ratio && !c.anchor && !r.frames());
+}
+
 int main() {
+    paired_audio();
     audio_path p(48000, 48000, 480, 480);
     double time = 10000;
     auto packet = [&](uint64_t pos, double stamp, bool gap = false, bool bad = false) {

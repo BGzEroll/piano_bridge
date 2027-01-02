@@ -106,7 +106,7 @@ struct phase_control {
         input.add(pos, time, input_rate.ppm);
     }
     void cost(double ms) { work = std::max(work * std::exp(-period / 3000), std::min(ms, .25 * period)); }
-    void plan(double t, double predicted, double pos) {
+    void plan(double t, double predicted, double pos, bool paired = false) {
         double obs = predicted > 0 && std::abs(predicted - t) < .45 * period ? predicted : t;
         output_rate.add(pos, obs);
         output.add(pos, obs, output_rate.ppm);
@@ -128,7 +128,7 @@ struct phase_control {
         // The most adverse point repeats after I/gcd(I,O) render blocks.
         double usable = period - guard;
         target = guard + fir + reserve;
-        if (!optimize || elapsed < 4500)
+        if (paired || !optimize || elapsed < 4500)
             return;
         double predict = input.epoch - ref;
         double bound = packet;
@@ -151,6 +151,26 @@ struct phase_control {
         double dt = period / 1000;
         reduction += std::clamp(limit - reduction, -slew * .00095 * dt, slew * .00072 * dt);
         target -= reduction;
+    }
+    // Estimate relative phase in one-second windows. USB completion
+    // quantization should not modulate the pitch of synchronous streams.
+    double sum_phase = 0, anchor = 0, trim = 0;
+    unsigned paired_blocks = 0;
+    double locked(double actual, double headroom) {
+        sum_phase += actual;
+        if (++paired_blocks % 100 == 0) {
+            double x = sum_phase / 100;
+            sum_phase = 0;
+            if (paired_blocks <= 300)
+                anchor = x;
+            double e = x - anchor;
+            trim = std::abs(e) < .20 ? 0. : feed + std::clamp((e - std::copysign(.20, e)) * 150., -75., 75.);
+        }
+        ratio += (trim - ratio) * .01;
+        // Faster capture can arrive earlier without providing another
+        // complete packet. Spend no more than the spare FIFO in one second.
+        ratio = std::min(ratio, std::max(0., headroom) * 1000.);
+        return ratio;
     }
     double correct(double actual) {
         double dt = period * .001;
