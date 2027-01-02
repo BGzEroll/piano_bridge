@@ -1,0 +1,3 @@
+0 Microsoft GS Wavetable Synth
+1 Roland Digital Piano
+note 44292246.42010 44292246.59470 44292392.34810 19 0

@@ -1,0 +1,19 @@
+driver OK
+private via class=0
+ASIO4ALL version=2 private=20002
+device=0 name=NVIDIA High Definition Audio flags=00080000 hr=0
+device=1 name=Realtek(R) Audio flags=00080000 hr=0
+device=2 name=Steam Streaming Microphone flags=00000000 hr=0
+device=3 name=Steam Streaming Speakers flags=00000000 hr=0
+device=4 name=Feaulle SHINE flags=00020000 hr=0
+device=5 name=Roland Digital Piano flags=80040000 hr=0
+pin=0/0 flags=40000000 direction=1 ch=2 bits=24 range=44100-44100
+pin=0/1 flags=c0000000 direction=2 ch=2 bits=24 range=44100-44100
+request_flags=80240000
+size_set=147 status=0
+prop=7 value=2 hr=0
+prop=8 value=10 hr=0
+prop=9 value=16 hr=0
+prop=10 value=16 hr=0
+prop=11 value=147 hr=0
+in=2 out=2 min=64 max=2048 preferred=147 step=8

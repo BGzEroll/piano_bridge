@@ -1,0 +1,9 @@
+filter=20 name=Roland Digital Piano pins=8 err=0
+ pin=0 flow=1 comm=1 instances=0/1 if=0 audio=1:2ch/24-24/44100-44100Hz
+ pin=1 flow=2 comm=3 instances=0/1 if=0 audio=1:2ch/24-24/44100-44100Hz
+ pin=2 flow=1 comm=1 instances=0/1 if=0
+ pin=3 flow=2 comm=3 instances=0/1 if=0
+ pin=4 flow=2 comm=4 instances=0/0 if=0
+ pin=5 flow=1 comm=4 instances=0/0 if=0
+ pin=6 flow=1 comm=4 instances=0/0 if=0
+ pin=7 flow=2 comm=4 instances=0/0 if=0

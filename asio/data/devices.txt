@@ -1,0 +1,4 @@
+2 in 线路 (Roland Digital Piano) mix=44100 Hz / 2 ch / F32 minimum=3.000ms stereo=44100/24-in-24/ext
+3 out* 耳机 (Feaulle SHINE) mix=48000 Hz / 2 ch / F32 minimum=3.000ms shared_min=480
+6 out 线路 (Roland Digital Piano) mix=44100 Hz / 2 ch / F32 minimum=3.000ms shared_min=441
+MIDI in 0 Roland Digital Piano

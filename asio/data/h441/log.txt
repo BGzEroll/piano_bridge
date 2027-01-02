@@ -1,0 +1,20 @@
+driver OK
+private via class=0
+ASIO4ALL version=2 private=20002
+in=2 out=2 min=64 max=2048 preferred=441 step=8
+out=Not Connected 1 active=0 type=18
+out=Not Connected 2 active=0 type=18
+can_8000=-995 can_16000=-995 can_22050=0 can_32000=-995 can_44100=0 can_48000=-995 can_88200=0 can_96000=-995 can_176400=0 can_192000=-995 
+set_rate=0 rate=44100.00
+channel=Roland Digital Piano 1 type=18 group=5
+channel=Roland Digital Piano 2 type=18 group=5
+create=0 frames=441 preferred=441
+latency_in=586 latency_out=441 sr=44100.0
+in id=0 active=1 type=18 name=Roland Digital Piano 1
+in id=1 active=1 type=18 name=Roland Digital Piano 2
+out id=0 active=0 type=18 name=Not Connected 1
+out id=1 active=0 type=18 name=Not Connected 2
+elapsed=6212.4464 cpu_ms=46.875 render_cpu=31.250 peak_kb=26180 edge=45140183.70950 shift=3.85 budget=8.65 guard=10.0 algo=4 signal=1
+hr=00000000 late=0 miss=0 over=0 external=0 blocks=577
+last_fault=0
+launch=45140187.559500 returned=45140187.623800 callbacks=578 faults=0 xruns=0

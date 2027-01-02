@@ -1,0 +1,12 @@
+ASIO4ALL 2.22 x64
+Release https://asio4all.org/version-2-22/
+Download https://asio4all.org/downloads/ASIO4ALL_2_22.exe
+SHA256 0D4F0C63BF5DF077E4C74F18372F72B8E875A9ABEA499FEA78AAA9F56022AC7E
+Authenticode Valid / Michael Tippach / Sectigo Public Code Signing CA R36
+Thumbprint 063E0F77A7A304686834CEAA4CE9C98876045AFB
+InprocServer32 asio4all64.dll version 2.22.0000 signature Valid / ThreadingModel Apartment
+Default WDM output Feaulle SHINE 48000Hz float stereo shared 480 fr
+FP-40 Roland Digital Piano input 44100Hz 24-in-32 stereo ASIOSTInt32LSB
+Ryzen 7 7800X3D
+main dfee907f9822d16c6554457648aeb1dce40e7764
+fp40 tools 3ab55a675ebffbb5c7df6d5125c9b7d90adaaef5
