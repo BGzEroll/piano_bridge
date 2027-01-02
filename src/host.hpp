@@ -57,17 +57,6 @@ struct attributes {
     ~attributes() { DeleteProcThreadAttributeList(list); }
 };
 
-// No Explorer or notification area on this non-interactive desktop. Both
-// helpers start here, before the ASIO DLL can create its first window.
-struct driver_desktop {
-    wstring name = L"PianoBridge.ASIO." + std::to_wstring(GetCurrentProcessId());
-    HDESK desk = CreateDesktopW(name.c_str(), nullptr, nullptr, 0, GENERIC_ALL, nullptr);
-    ~driver_desktop() {
-        if (desk)
-            CloseDesktop(desk);
-    }
-};
-
 struct connection {
     SECURITY_ATTRIBUTES attr{sizeof attr, nullptr, TRUE};
     handle shared{
@@ -79,7 +68,6 @@ struct connection {
     mapping view{shared.h};
     handle job{CreateJobObjectW(nullptr, nullptr)};
     handle child;
-    driver_desktop desktop;
 
     connection() {
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION info{};
@@ -102,7 +90,6 @@ struct connection {
         }
         STARTUPINFOEXW si{};
         si.StartupInfo.cb = sizeof si;
-        si.StartupInfo.lpDesktop = desktop.desk ? desktop.name.data() : nullptr;
         si.lpAttributeList = attrs.list;
         PROCESS_INFORMATION pi{};
         if (!CreateProcessW(path, line.data(), nullptr, nullptr, capture,
