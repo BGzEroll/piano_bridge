@@ -3,12 +3,44 @@
 #include <cstdlib>
 #include <cstdio>
 #include <thread>
+#include <new>
 
 static void expect(bool ok) {
     if (!ok)
         std::abort();
 }
+static void capture_liveness() {
+    capture_ring ring{};
+    packet p;
+    int32_t silence[packet_frames]{};
+    constexpr double start = 10000;
+    expect(!ring.stalled(start, start));
+    expect(ring.stalled(start + 1501, start));
+
+    // Simulate a two-second render wait without reading a single packet.
+    constexpr unsigned count = 2 * input_rate / packet_frames;
+    for (unsigned i = 0; i < count; ++i)
+        ring.publish(silence, silence, i * packet_frames, start + i * packet_frames * 1000. / input_rate);
+    expect(!ring.read(0, p));
+    expect(!ring.stalled(start + 2000, start));
+
+    // After discarding the backlog, the next packet must be readable.
+    auto cursor = ring.published.load();
+    ring.publish(silence, silence, cursor * packet_frames, start + 2001);
+    expect(ring.read(cursor, p) && p.position == cursor * packet_frames);
+    expect(!ring.stalled(start + 3501, start));
+    expect(ring.stalled(start + 3502, start));
+
+    // The next host constructs a fresh ring in the same shared mapping.
+    new (&ring) capture_ring{};
+    constexpr double restart = start + 4000;
+    expect(!ring.read(0, p) && !ring.stalled(restart, restart));
+    ring.publish(silence, silence, 0, restart + 10);
+    expect(ring.read(0, p) && p.position == 0 && !ring.stalled(restart + 20, restart));
+}
+
 int main() {
+    capture_liveness();
     capture_ring r{};
     constexpr int K = 100000;
     auto fill = [&](int k) {
